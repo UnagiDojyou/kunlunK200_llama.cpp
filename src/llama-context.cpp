@@ -4189,9 +4189,9 @@ llama_context * llama_init_from_model(
         }
         if (params.n_ctx > 1024 || params.n_seq_max != 1 || !params.offload_kqv ||
             params.type_k != GGML_TYPE_F16 || params.type_v != GGML_TYPE_F16 ||
-            (params.n_ubatch != 1 && params.n_ubatch != 128) || params.n_batch < params.n_ubatch ||
+            (params.n_ubatch != 1 && params.n_ubatch != 128 && params.n_ubatch != 256 && params.n_ubatch != 512) || params.n_batch < params.n_ubatch ||
             params.embeddings) {
-            LLAMA_LOG_ERROR("%s: Kunlun Tensor Split requires one sequence, F16 KV on device, context <= 1024 and ubatch 1 or 128\n", __func__);
+            LLAMA_LOG_ERROR("%s: Kunlun Tensor Split requires one sequence, F16 KV on device, context <= 1024 and ubatch 1, 128, 256 or 512\n", __func__);
             return nullptr;
         }
     }

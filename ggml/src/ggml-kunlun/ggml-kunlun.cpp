@@ -1,3 +1,6 @@
+#include <functional>
+#include <condition_variable>
+#include <thread>
 #include "../k200-diag.h"
 #include "ggml-kunlun.h"
 #include "tp-profile.h"
@@ -1031,10 +1034,10 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
                 mac_setting ? mac_setting : "auto(default)",
                 std::getenv("KUNLUN_Q4_NMAJOR") ? std::getenv("KUNLUN_Q4_NMAJOR") : "auto(default)",
                 std::getenv("KUNLUN_Q4_GEMM_OWNERS") ? std::getenv("KUNLUN_Q4_GEMM_OWNERS") : "auto(default)",
-                std::getenv("KUNLUN_LARGE_PP") ? std::getenv("KUNLUN_LARGE_PP") : "0(default)",
+                std::getenv("KUNLUN_LARGE_PP") ? std::getenv("KUNLUN_LARGE_PP") : "1(default)",
                 glu_setting ? glu_setting : "1(default)");
         }
-        std::fprintf(stderr,"KUNLUN effective defaults: common_q4=%d q6_sdnn=%d get_rows=%d get_rows_f32=%d prune_mixed=%s large_pp=%s swiglu=%s\n",int(common_enabled()),int(q6_enabled()),int(get_rows_enabled()),int(get_rows_f32_enabled()),std::getenv("GGML_KUNLUN_PRUNE_INACTIVE_MIXED")?std::getenv("GGML_KUNLUN_PRUNE_INACTIVE_MIXED"):"1(default)",std::getenv("KUNLUN_LARGE_PP")?std::getenv("KUNLUN_LARGE_PP"):"0(default)",std::getenv("GGML_KUNLUN_SWIGLU")?std::getenv("GGML_KUNLUN_SWIGLU"):"1(default)");
+        std::fprintf(stderr,"KUNLUN effective defaults: common_q4=%d q6_sdnn=%d get_rows=%d get_rows_f32=%d prune_mixed=%s large_pp=%s swiglu=%s\n",int(common_enabled()),int(q6_enabled()),int(get_rows_enabled()),int(get_rows_f32_enabled()),std::getenv("GGML_KUNLUN_PRUNE_INACTIVE_MIXED")?std::getenv("GGML_KUNLUN_PRUNE_INACTIVE_MIXED"):"1(default)",std::getenv("KUNLUN_LARGE_PP")?std::getenv("KUNLUN_LARGE_PP"):"1(default)",std::getenv("GGML_KUNLUN_SWIGLU")?std::getenv("GGML_KUNLUN_SWIGLU"):"1(default)");
         if (common_enabled()) std::fprintf(stderr,"KUNLUN common Q4 enabled: common ABI v1 > legacy native > requant I8; M>1 Row A8, M=1 two-component A8\n");
         type_iface.get_name = [](ggml_backend_buffer_type_t b) { return ((type_context *)b->context)->name.c_str(); };
         type_iface.alloc_buffer = alloc_buffer;

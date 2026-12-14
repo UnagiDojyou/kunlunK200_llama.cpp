@@ -18,7 +18,7 @@ bool tp_q4_tensor(const ggml_tensor * t,int d) {
     if(!tp_span(w,d) || !tp_q4_binding(w,d))return false;
     const char * flag=kunlun_default_on("GGML_KUNLUN_TP_ATTENTION");
     bool attention=flag && !std::strcmp(flag,"1") && ((w->ne[0]==4096 && w->ne[1]==2048) || (w->ne[0]==2048 && w->ne[1]==4096));
-    return (t->ne[1]==1 || t->ne[1]==128) &&
+    return (t->ne[1]==1 || t->ne[1]==128 || t->ne[1]==256 || t->ne[1]==512) &&
         (attention || (w->ne[0]==4096 && w->ne[1]==5504) || (w->ne[0]==5504 && w->ne[1]==4096));
 }
 void tp_q4_finish(TPGroupExecutor * g) {
@@ -98,7 +98,7 @@ int tp_q4_execute(TPGroupExecutor * g,ggml_tensor ** t) {
 int tp_glu_execute(TPGroupExecutor * g,ggml_tensor ** t) {
     if(!tp_ffn_enabled() || (t[0]->op!=GGML_OP_GLU && t[1]->op!=GGML_OP_GLU))return 0;
     for(int d=0;d<2;++d)if(t[d]->op!=GGML_OP_GLU || *glu_reason(t[d]) || !t[d]->src[1] ||
-        t[d]->type!=GGML_TYPE_F32 || t[d]->ne[0]!=5504 || (t[d]->ne[1]!=1 && t[d]->ne[1]!=128))return -1;
+        t[d]->type!=GGML_TYPE_F32 || t[d]->ne[0]!=5504 || (t[d]->ne[1]!=1 && t[d]->ne[1]!=128 && t[d]->ne[1]!=256 && t[d]->ne[1]!=512))return -1;
     uint64_t begin=tp_now();bool ok=true;
     for(int d=0;d<2;++d){auto * a=t[d]->src[0],*b=t[d]->src[1];
         kunlun::SwiGLULayout p{5504,(int)t[d]->ne[1],(int)a->nb[1],(int)b->nb[1],(int)t[d]->nb[1],kunlun::InputType::f32};

@@ -1,5 +1,10 @@
 # Optimization defaults (KunlunK200 0.7.12)
 
+The P100 backend enables `KUNLUN_LARGE_PP` when unset. Set it to `0` to
+disable large-prompt dispatch. See the [W8 Slim integration review](../../../docs/backend/kunlun-w8-slim-integration.ja.md)
+for current benchmark results and limits. The tables below describe the
+historical 0.7.12 configuration.
+
 The common-Q4 execution/quantization profile is still opt-in. These defaults do not enable common Q4, Attention, or FlashAttention by themselves. Set options before creating a model/context and keep them fixed for its lifetime.
 
 | Setting | Unset in 0.7.11 | Unset in 0.7.12 | Scope / dependency |

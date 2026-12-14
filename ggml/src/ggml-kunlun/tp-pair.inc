@@ -24,12 +24,13 @@ bool tp_gate_glu_execute(TPGroupExecutor * g,ggml_cgraph ** graphs,
         const ggml_backend_meta_node_descriptor * desc,size_t i) {
     auto * logical=desc[i+2].logical;
     if (logical->op!=GGML_OP_GLU || logical->flags&GGML_TENSOR_FLAG_NO_FUSION ||
-        (logical->ne[1]!=1 && logical->ne[1]!=128) ||
+        (logical->ne[1]!=1 && logical->ne[1]!=128 && logical->ne[1]!=256 && logical->ne[1]!=512) ||
         desc[i].split_state->axis!=GGML_BACKEND_SPLIT_AXIS_0 ||
         desc[i+1].split_state->axis!=GGML_BACKEND_SPLIT_AXIS_0 ||
         desc[i+2].split_state->axis!=GGML_BACKEND_SPLIT_AXIS_0) return false;
-    constexpr int width=5504, physical=5632;
+    constexpr int width=5504;
     const int rows=logical->ne[1];
+    const int physical=(rows>=8 ? width : 5632);
     ggml_tensor * mm[2][2]{}, * glu[2]{};
     const kunlun::CommonQ4Weight * weights[2][2]{};
     bool swap[2]{};
@@ -102,8 +103,9 @@ bool tp_gate_glu_execute(TPGroupExecutor * g,ggml_cgraph ** graphs,
             g->pending[d]=rows==1 ?
                 kunlun::common_q4_tp_submit_pair_padded(work,d,padded[0][d],padded[1][d],
                     *weights[0][d],*weights[1][d],g->leases[d],g->invocation) :
-                kunlun::common_q4_tp_submit_padded(work,d,padded[j][d],
-                    *weights[j][d],g->leases[d],g->invocation);
+                (physical==width ?
+                    kunlun::common_q4_tp_submit(work,d,padded[j][d],*weights[j][d],g->leases[d],g->invocation) :
+                    kunlun::common_q4_tp_submit_padded(work,d,padded[j][d],*weights[j][d],g->leases[d],g->invocation));
             ok=ok && g->pending[d];
         }
         tp_q4_finish(g);

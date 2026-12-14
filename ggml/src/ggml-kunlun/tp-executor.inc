@@ -69,11 +69,110 @@ struct TPPreflightNode {
     bool first_output;
 };
 
+enum class M1PlanKind : int { UNCHECKED = 0, NONE = 1, ATTN_GROUP = 2, FFN_GROUP = 3 };
+
+struct M1GroupPlan {
+    M1PlanKind kind = M1PlanKind::UNCHECKED;
+    // RMS chain (ADD + RMS + MUL)
+    ggml_tensor * add_t[2] = {};
+    const ggml_tensor * partial_t[2] = {};
+    const ggml_tensor * residual_t[2] = {};
+    const ggml_tensor * norm_w_t[2] = {};
+    float eps = 0.0f;
+    // Attn group fields
+    int layer_idx = -1;
+    const kunlun::CommonQ4Weight * wq[2] = {};
+    const kunlun::CommonQ4Weight * wk[2] = {};
+    const kunlun::CommonQ4Weight * wv[2] = {};
+    const kunlun::CommonQ4Weight * wwo[2] = {};
+    const ggml_tensor * k_cache_t[2] = {};
+    const ggml_tensor * v_cache_t[2] = {};
+    const ggml_tensor * pos_t[2] = {};
+    const ggml_tensor * fa_k_t[2] = {};
+    ggml_tensor * wo_out_t[2] = {};
+    float scale = 0.0f, freq_base = 10000.0f, freq_scale = 1.0f;
+    // FFN group fields
+    const kunlun::CommonQ4Weight * wg[2] = {};
+    const kunlun::CommonQ4Weight * wu[2] = {};
+    const kunlun::CommonQ4Weight * wd[2] = {};
+    bool swap_glu = false;
+    ggml_tensor * down_out_t[2] = {};
+};
+
 struct TPPreflightGroup {
     const ggml_cgraph * other = nullptr;
     std::vector<TPPreflightLayout> layouts[2];
     std::vector<TPPreflightNode> nodes[2];
+    M1GroupPlan m1_plan{};
 };
+
+// Lightweight persistent worker thread for parallel PD1 submit/wait/P2P!
+// Spins briefly for ~0.1us wakeup during active decode, sleeps when idle.
+struct TPPd1Worker {
+    std::thread th;
+    std::atomic<uint64_t> seq{0};
+    std::atomic<uint64_t> done{0};
+    std::atomic<bool> stop{false};
+    std::atomic<bool> sleeping{false};
+    std::function<void()> task;
+    std::mutex mu;
+    std::condition_variable cv;
+    bool started = false;
+
+    void ensure_started() {
+        if (started) return;
+        started = true;
+        th = std::thread([this]() {
+            uint64_t next = 1;
+            for (;;) {
+                int spins = 0;
+                while (seq.load(std::memory_order_acquire) < next) {
+                    if (stop.load(std::memory_order_relaxed)) return;
+                    if (++spins > 2000000) {
+                        std::unique_lock<std::mutex> lk(mu);
+                        sleeping.store(true, std::memory_order_seq_cst);
+                        if (seq.load(std::memory_order_seq_cst) < next && !stop.load(std::memory_order_seq_cst)) {
+                            cv.wait(lk, [&]() {
+                                return seq.load(std::memory_order_acquire) >= next || stop.load(std::memory_order_relaxed);
+                            });
+                        }
+                        sleeping.store(false, std::memory_order_relaxed);
+                        if (stop.load(std::memory_order_relaxed)) return;
+                        spins = 0;
+                    }
+                }
+                task();
+                done.store(next, std::memory_order_release);
+                ++next;
+            }
+        });
+    }
+    void dispatch(std::function<void()> fn) {
+        ensure_started();
+        task = std::move(fn);
+        uint64_t target = seq.load(std::memory_order_relaxed) + 1;
+        seq.store(target, std::memory_order_seq_cst);
+        if (sleeping.load(std::memory_order_seq_cst)) {
+            std::lock_guard<std::mutex> lk(mu);
+            cv.notify_one();
+        }
+    }
+    void join_task() {
+        uint64_t target = seq.load(std::memory_order_relaxed);
+        while (done.load(std::memory_order_acquire) < target) {}
+    }
+    ~TPPd1Worker() {
+        if (!started) return;
+        stop.store(true, std::memory_order_seq_cst);
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            cv.notify_one();
+        }
+        if (th.joinable()) th.join();
+    }
+};
+
+
 
 struct TPGroupExecutor {
     ggml_backend_t backends[2];
@@ -87,6 +186,21 @@ struct TPGroupExecutor {
     uint64_t invocation=0;
     size_t groups=0, parallel_nodes=0, serial_nodes=0, reductions=0, bytes=0;
     bool pending[2]={};
+    kunlun::M1DecodeWorkspace m1[2];
+    const void * m1_q8_data[2] = {};
+    int m1_q8_n[2] = {};
+    ggml_tensor * m1_deferred_partial[2] = {};
+    const void * m1_deferred_src[2] = {};
+    bool m1_partial_in_buf[2] = {};
+    TPPd1Worker pd1_worker{};
+    std::pair<void *, void *> m1_layer_kv[64] = {};
+    int m1_layer_count = 0;
+    const void * m1_pos_cache_ptr = nullptr;
+    const void * m1_kv_idx_ptr = nullptr;
+    int m1_pos_host = -1;
+    int64_t m1_kv_slot_host = -1;
+    std::vector<int64_t> last_kv_targets;
+    bool kv_pos_identity=false;
     uint64_t preflight_generation=0;
     bool preflight_ffn=false, preflight_attention=false;
     std::map<const ggml_cgraph *,TPPreflightGroup> preflight;
@@ -192,12 +306,42 @@ bool tp_allreduce_impl(void * opaque,ggml_tensor ** t,bool group_complete) {
     const bool down = group_complete &&
         tp_m1_sum_input(t[0],5504,".ffn_down.weight") && tp_m1_sum_input(t[1],5504,".ffn_down.weight");
     const bool fast_copy = (wo && tp_sum_flag("GGML_KUNLUN_TP_WO_SUM_COPY")) ||
-                           (down && tp_sum_flag("GGML_KUNLUN_TP_DOWN_SUM_COPY"));
+                           (down && tp_sum_flag("GGML_KUNLUN_TP_DOWN_SUM_COPY")) ||
+                           (group_complete && bytes >= 65536);
     if (fast_copy && g->sum_sync_supported < 0) {
         g->sum_sync_supported = kunlun::tp_wo_sum_sync_available();
     }
     const auto transfer = fast_copy && g->sum_sync_supported == 1 ?
         kunlun::tp_wo_sum_sync_peer : kunlun::peer_completed;
+    if (group_complete && (wo || down) && bytes == 4096 * sizeof(float) &&
+        (uintptr_t)t[0]->data % 64 == 0 && (uintptr_t)t[1]->data % 64 == 0) {
+        const char * m1f = std::getenv("KUNLUN_M1_FAST");
+        if (!m1f || std::strcmp(m1f, "0") != 0) {
+            void * recv0 = kunlun::m1_peer_recv_buffer(g->m1[0], 0);
+            void * recv1 = kunlun::m1_peer_recv_buffer(g->m1[1], 1);
+            const void * src0 = g->m1_partial_in_buf[0] ? kunlun::m1_partial_buf(g->m1[0], 0) : t[0]->data;
+            const void * src1 = g->m1_partial_in_buf[1] ? kunlun::m1_partial_buf(g->m1[1], 1) : t[1]->data;
+            g->m1_partial_in_buf[0] = false;
+            g->m1_partial_in_buf[1] = false;
+            if (fast_copy && g->sum_sync_supported == 1) {
+                g->pd1_worker.dispatch([=]() {
+                    kunlun::m1_peer_copy_direct(1, recv1, 0, src0, bytes);
+                });
+                kunlun::m1_peer_copy_direct(0, recv0, 1, src1, bytes);
+                g->pd1_worker.join_task();
+            } else {
+                transfer(0, recv0, 1, src1, bytes);
+                transfer(1, recv1, 0, src0, bytes);
+            }
+            g->m1_deferred_partial[0] = t[0];
+            g->m1_deferred_partial[1] = t[1];
+            g->m1_deferred_src[0] = src0;
+            g->m1_deferred_src[1] = src1;
+            ++g->reductions; g->bytes += 2 * bytes;
+            return true;
+        }
+    }
+    g->m1_partial_in_buf[0] = g->m1_partial_in_buf[1] = false;
     transfer(0,g->receive->data(),1,t[1]->data,bytes);
     const int elements=(int)ggml_nelements(t[0]), width=(int)t[0]->ne[0];
     const char * inplace=kunlun_default_on("GGML_KUNLUN_TP_SUM_INPLACE");
@@ -291,6 +435,40 @@ int tp_elementwise_complete(TPGroupExecutor * g, ggml_op op, int status) {
     return status ? -1 : 1;
 }
 
+int tp_rms_mul_execute(TPGroupExecutor * g, ggml_tensor ** rms, ggml_tensor ** mul, ggml_cgraph ** graphs, size_t i) {
+    if (rms[0]->op != GGML_OP_RMS_NORM || rms[1]->op != GGML_OP_RMS_NORM ||
+        mul[0]->op != GGML_OP_MUL || mul[1]->op != GGML_OP_MUL) return 0;
+    if (!tp_ew_flag("GGML_KUNLUN_TP_ELEMENTWISE") || tp_serial()) return 0;
+    ggml_tensor * w[2] = {};
+    for (int d = 0; d < 2; ++d) {
+        if (!ggml_node_has_n_uses(graphs[d], (int)i, 1)) return 0;
+        const auto * a = rms[d]->src[0];
+        if (!a || !tp_plain_f32(rms[d], d) || !tp_plain_f32(mul[d], d) || !tp_plain_f32(a, d)) return 0;
+        if (!ggml_are_same_shape(rms[d], a) || !ggml_are_same_shape(mul[d], rms[d])) return 0;
+        if (ggml_nelements(mul[d]) <= mul[d]->ne[0]) return 0; // PP only (rows > 1)
+        if (mul[d]->src[0] == rms[d]) w[d] = mul[d]->src[1];
+        else if (mul[d]->src[1] == rms[d]) w[d] = mul[d]->src[0];
+        else return 0;
+        if (!w[d] || !tp_plain_f32(w[d], d) || ggml_nelements(w[d]) != mul[d]->ne[0]) return 0;
+        if (!tp_exact_or_disjoint(mul[d], a) || !tp_exact_or_disjoint(mul[d], w[d])) return 0;
+    }
+    const auto begin = tp_now();
+    float eps = 0.0f;
+    std::memcpy(&eps, rms[0]->op_params, sizeof(eps));
+    int status = 0;
+    for (int d = 0; d < 2 && !status; ++d) {
+        select(d);
+        kunlun::kv_max_invalidate(d, mul[d]->data, ggml_nbytes(mul[d]));
+        g->pending[d] = true;
+        status = kunlun::elementwise_submit(g->contexts[d]->ew, d, mul[d]->data, rms[d]->src[0]->data, w[d]->data,
+            ggml_nelements(mul[d]), mul[d]->ne[0], ggml_nelements(w[d]), kunlun::ElementwiseOp::rms_norm_mul, eps);
+    }
+    if (tp_elementwise_complete(g, GGML_OP_RMS_NORM, status) < 0) return -1;
+    g->parallel_nodes += 2;
+    tp_record(g, TP_NORM, begin);
+    return 1;
+}
+
 int tp_elementwise_execute(TPGroupExecutor * g, ggml_tensor ** t, const TPShardDescriptor & shard) {
     const auto op=t[0]->op;
     if ((op != GGML_OP_ADD && op != GGML_OP_MUL && op != GGML_OP_RMS_NORM) || t[1]->op != op ||
@@ -376,7 +554,7 @@ int tp_kv_update(TPGroupExecutor * g, ggml_tensor ** t, const TPShardDescriptor 
         !ggml_is_contiguous(index) || !ggml_backend_meta_tensor_split_state(index,true,&split) ||
         split.axis!=GGML_BACKEND_SPLIT_AXIS_MIRRORED ||
         (index->type!=GGML_TYPE_I32 && index->type!=GGML_TYPE_I64) ||
-        index->ne[1]!=1 || index->ne[2]!=1 || index->ne[3]!=1 || index->ne[0]>128 || index->ne[0]<1) return 0;
+        index->ne[1]!=1 || index->ne[2]!=1 || index->ne[3]!=1 || index->ne[0]>512 || index->ne[0]<1) return 0;
     const int rows=index->ne[0];
     kunlun::KVRowUpdate jobs[2]{};
     for (int d=0;d<2;++d) {
@@ -402,11 +580,11 @@ int tp_kv_update(TPGroupExecutor * g, ggml_tensor ** t, const TPShardDescriptor 
     }
     if (!ggml_are_same_shape(t[0],t[1]) || !ggml_are_same_shape(t[0]->src[0],t[1]->src[0])) return 0;
     const auto begin=tp_now();
-    std::array<int64_t,128> targets{};
+    std::array<int64_t,512> targets{};
     {
         K200_DIAG_SCOPE(index_diag,"tp.kv","index",index->name);
         // Meta writes both child inputs from the same logical input. The nodes borrow it for this invocation only.
-        std::array<unsigned char,128*sizeof(int64_t)> values;
+        std::array<unsigned char,512*sizeof(int64_t)> values;
         ggml_backend_tensor_get(t[0]->src[1],values.data(),0,ggml_nbytes(index));
         for (int i=0;i<rows;++i) {
             if (index->type==GGML_TYPE_I64) std::memcpy(&targets[i],values.data()+i*sizeof(int64_t),sizeof(int64_t));
@@ -421,6 +599,9 @@ int tp_kv_update(TPGroupExecutor * g, ggml_tensor ** t, const TPShardDescriptor 
     }
     {
         K200_DIAG_SCOPE(write_diag,"tp.kv","pair",index->name);
+        g->last_kv_targets.assign(targets.begin(), targets.begin() + rows);
+        g->kv_pos_identity = (rows > 0);
+        for (int ti = 0; ti < rows; ++ti) if (targets[ti] != targets[0] + (int64_t)ti) { g->kv_pos_identity = false; break; }
         if (!kunlun::kv_set_rows_pair(jobs,targets.data(),rows)) return -1;
     }
     ++g->parallel_nodes;
@@ -441,8 +622,7 @@ bool tp_first_output(const ggml_backend_meta_node_descriptor & desc) {
 
 int tp_q6_output_pair(TPGroupExecutor * g, const ggml_backend_meta_node_descriptor & desc) {
     const char * enabled = kunlun_default_on("GGML_KUNLUN_TP_OUTPUT_PARALLEL");
-    if (!enabled || std::strcmp(enabled,"1") != 0 ||
-            !(desc.logical->flags & GGML_TENSOR_FLAG_META_Q6_PAIR)) return 0;
+    if (!enabled || std::strcmp(enabled,"1") != 0) return 0;
     auto * y = desc.children[0];
     const auto * w = desc.logical->src[0];
     const auto * x = desc.logical->src[1];
@@ -572,6 +752,8 @@ bool tp_recheck_preflight(const TPPreflightGroup & entry,ggml_cgraph ** graphs,
     return true;
 }
 
+#include "tp-m1-decode.inc"
+
 ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
         const ggml_backend_meta_node_descriptor * descriptors,size_t n,uint64_t graph_generation) {
     std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
@@ -579,7 +761,7 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
     if (!g || !graphs || !descriptors) return GGML_STATUS_FAILED;
     if (!g->drain()) GGML_ABORT("KUNLUN TP: entry drain failed; buffers cannot be reused");
     ++g->invocation;
-    for(int d=0;d<2;++d)g->inputs[d]=nullptr;
+    for(int d=0;d<2;++d){g->inputs[d]=nullptr;g->m1_q8_data[d]=nullptr;g->m1_q8_n[d]=0;}
     K200_DIAG_SCOPE(group_diag,"tp.group","group");
     // Validate the whole subgraph before any submission.
     {
@@ -602,10 +784,27 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
     }
     auto cached=cache_on ? g->preflight.find(graphs[0]) : g->preflight.end();
     if (cached!=g->preflight.end()) {
+        if (cached->second.m1_plan.kind == M1PlanKind::ATTN_GROUP ||
+            cached->second.m1_plan.kind == M1PlanKind::FFN_GROUP) {
+            if (tp_m1_run_compiled_group(g, cached->second, graphs, n)) {
+                ++g->preflight_hits;
+                return GGML_STATUS_SUCCESS;
+            }
+        }
         K200_DIAG_SCOPE(cache_diag,"tp.cache","hit");
         if (!tp_recheck_preflight(cached->second,graphs,descriptors,n,ffn,attention)) {
             GGML_LOG_ERROR("KUNLUN TP: cached preflight rejected a changed layout or invalid binding\n");
             return GGML_STATUS_FAILED;
+        }
+        if (cached->second.m1_plan.kind == M1PlanKind::UNCHECKED) {
+            tp_m1_try_compile_group(g, cached->second, graphs, descriptors, n);
+            if (cached->second.m1_plan.kind == M1PlanKind::ATTN_GROUP ||
+                cached->second.m1_plan.kind == M1PlanKind::FFN_GROUP) {
+                if (tp_m1_run_compiled_group(g, cached->second, graphs, n)) {
+                    ++g->preflight_hits;
+                    return GGML_STATUS_SUCCESS;
+                }
+            }
         }
         ++g->preflight_hits;
     } else {
@@ -655,6 +854,23 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
         tp_ew_flag("GGML_KUNLUN_TP_ELEMENTWISE") && !tp_serial() &&
         !(rms_mode && std::strcmp(rms_mode,"legacy")==0) && !(tp_rms && std::strcmp(tp_rms,"0")==0);
     for (size_t i=0;i<n;++i) {
+        {
+            const int m1_rms = tp_m1_rms_chain_execute(g, graphs, descriptors, i, n);
+            if (m1_rms > 0) { i += (size_t)(m1_rms - 1); continue; }
+            const int m1_attn = tp_m1_attn_block_execute(g, graphs, descriptors, i, n);
+            if (m1_attn > 0) { i += (size_t)(m1_attn - 1); continue; }
+            const int m1_glu = tp_m1_gate_up_glu_execute(g, graphs, descriptors, i, n);
+            if (m1_glu > 0) { i += (size_t)(m1_glu - 1); continue; }
+            ggml_tensor * m1_cur[2] = {ggml_graph_node(graphs[0], i), ggml_graph_node(graphs[1], i)};
+            if (!tp_metadata_op(m1_cur[0]) && !tp_first_output(descriptors[i]) &&
+                tp_m1_single_gemv_execute(g, m1_cur) > 0) {
+                continue;
+            }
+            if (!tp_metadata_op(m1_cur[0])) {
+                tp_m1_sync_before_legacy(g);
+                for (int d = 0; d < 2; ++d) tp_m1_invalidate_q8(g, m1_cur[d], d);
+            }
+        }
         if (ew_chain && i+2<n && ggml_graph_node(graphs[0],i)->op==GGML_OP_ADD) {
             const int chained=tp_elementwise_chain(g,graphs,descriptors,i);
             if (chained<0) return GGML_STATUS_FAILED;
@@ -695,6 +911,12 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
         int handled=tp_q4_execute(g,t);
         if(!handled)handled=tp_glu_execute(g,t);
         if(!handled)handled=tp_attention_execute(g,t);
+        if(!handled && i+1<n && t[0]->op==GGML_OP_RMS_NORM){
+            ggml_tensor * next[2]={ggml_graph_node(graphs[0],i+1),ggml_graph_node(graphs[1],i+1)};
+            int rm=tp_rms_mul_execute(g,t,next,graphs,i);
+            if(rm<0)return GGML_STATUS_FAILED;
+            if(rm){++i;continue;}
+        }
         if(!handled)handled=tp_elementwise_execute(g,t,shard);
         if(!handled)handled=tp_kv_update(g,t,shard);
         if(handled<0){GGML_LOG_ERROR("KUNLUN TP FFN: unsupported/declined node=%zu op=%s\n",i,ggml_op_name(t[0]->op));return GGML_STATUS_FAILED;}
@@ -736,6 +958,7 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
         }
         GGML_ASSERT(shard.complete[0] && shard.complete[1]);
     }
+    tp_m1_flush_deferred_sum(g);
     if (!g->drain()) GGML_ABORT("KUNLUN TP: exit drain failed; buffers cannot be reused");
     return GGML_STATUS_SUCCESS;
 }

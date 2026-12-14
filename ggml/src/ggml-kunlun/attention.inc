@@ -1,5 +1,5 @@
 bool large_pp_enabled() {
-    const char *mode=std::getenv("KUNLUN_LARGE_PP");return mode && !std::strcmp(mode,"1");
+    const char *mode=std::getenv("KUNLUN_LARGE_PP");return !mode || std::strcmp(mode,"0")!=0;
 }
 bool attention_enabled() {
     const char *mode=kunlun_default_on("GGML_KUNLUN_ATTENTION");return mode && (!std::strcmp(mode,"1") || !std::strcmp(mode,"tg"));

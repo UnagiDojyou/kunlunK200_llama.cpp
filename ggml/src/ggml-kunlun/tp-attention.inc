@@ -3,8 +3,8 @@ bool tp_attention_enabled() {
     return tp_ffn_enabled() && flag && !std::strcmp(flag,"1");
 }
 bool tp_attention_supported(const ggml_tensor * t) {
-    if(t->op==GGML_OP_ROPE){kunlun::Rope4Layout p{};return !*attention_parameters(t,p) && p.x.ne[0]==128 && p.x.ne[1]==16 && (p.x.ne[2]==1 || p.x.ne[2]==128) && p.mode==0 && p.n_offs==0 && p.n_dims==128;}
-    if(t->op==GGML_OP_FLASH_ATTN_EXT){kunlun::Flash4Layout p{};return !*flash_parameters(t,p) && p.q.ne[0]==128 && p.q.ne[2]==16 && p.k.ne[2]==16 && p.q.ne[3]==1 && p.k.ne[3]==1 && p.v.ne[3]==1 && (p.q.ne[1]==1 || p.q.ne[1]==128) && p.k.ne[1]<=1024 && p.max_bias==0 && p.has_mask;}
+    if(t->op==GGML_OP_ROPE){kunlun::Rope4Layout p{};return !*attention_parameters(t,p) && p.x.ne[0]==128 && p.x.ne[1]==16 && (p.x.ne[2]==1 || p.x.ne[2]==128 || p.x.ne[2]==256 || p.x.ne[2]==512) && p.mode==0 && p.n_offs==0 && p.n_dims==128;}
+    if(t->op==GGML_OP_FLASH_ATTN_EXT){kunlun::Flash4Layout p{};return !*flash_parameters(t,p) && p.q.ne[0]==128 && p.q.ne[2]==16 && p.k.ne[2]==16 && p.q.ne[3]==1 && p.k.ne[3]==1 && p.v.ne[3]==1 && (p.q.ne[1]==1 || p.q.ne[1]==128 || p.q.ne[1]==256 || p.q.ne[1]==512) && p.k.ne[1]<=1024 && p.max_bias==0 && p.has_mask;}
     return false;
 }
 int tp_attention_execute(TPGroupExecutor * g,ggml_tensor ** t) {
@@ -14,6 +14,50 @@ int tp_attention_execute(TPGroupExecutor * g,ggml_tensor ** t) {
         if(t[d]->op!=t[0]->op || !tp_attention_supported(t[d]))return -1;
         if(rope){kunlun::Rope4Layout p{};if(*attention_parameters(t[d],p) || p.x.ne[0]!=128 || p.x.ne[1]!=16)return -1;}
         else{kunlun::Flash4Layout p{};if(*flash_parameters(t[d],p) || p.q.ne[0]!=128 || p.q.ne[2]!=16 || p.k.ne[2]!=16 || p.k.ne[1]>1024)return -1;}
+    }
+    if (!rope) {
+        kunlun::Flash4Layout p0{}; flash_parameters(t[0], p0);
+        if (p0.q.ne[1] > 128) {
+            uint64_t begin = tp_now();
+            bool ok = true;
+            for (int first = 0; first < p0.q.ne[1] && ok; first += 128) {
+                int count = std::min(128, (int)p0.q.ne[1] - first);
+                for (int d = 0; d < 2; ++d) {
+                    select(d);
+                    kunlun::Flash4Layout p{}; flash_parameters(t[d], p);
+                    auto * q = t[d]->src[0], * k = t[d]->src[1], * v = t[d]->src[2], * mask = t[d]->src[3];
+                    auto part = p;
+                    part.q.ne[1] = count; part.y.ne[2] = count;
+                    if (g->kv_pos_identity && g->last_kv_targets.size() == (size_t)p.q.ne[1]) {
+                        int64_t max_pos = g->last_kv_targets[first + count - 1];
+                        int64_t k_limit = ((max_pos + 1 + 31) / 32) * 32;
+                        if (k_limit > 0 && k_limit < p.k.ne[1]) {
+                            part.k.ne[1] = k_limit;
+                            part.v.ne[1] = k_limit;
+                            if (p.has_mask) part.mask.ne[0] = k_limit;
+                        }
+                    }
+                    size_t qo = (size_t)first * p.q.nb[1], yo = (size_t)first * p.y.nb[2], mo = 0;
+                    if (p.has_mask) { part.mask.ne[1] = count; mo = (size_t)first * p.mask.nb[1]; }
+                    if (first == 0) kunlun::kv_max_invalidate(d, t[d]->data, ggml_nbytes(t[d]));
+                    g->pending[d] = kunlun::flash_attention_submit(g->contexts[d]->attention, d,
+                        (char *)t[d]->data + yo, ggml_nbytes(t[d]) - yo,
+                        (const char *)q->data + qo, ggml_nbytes(q) - qo,
+                        k->data, ggml_nbytes(k), v->data, ggml_nbytes(v),
+                        p.has_mask ? (const char *)mask->data + mo : nullptr,
+                        p.has_mask ? ggml_nbytes(mask) - mo : 0, part);
+                    ok = ok && g->pending[d];
+                }
+                for (int d = 0; d < 2; ++d) if (g->pending[d]) {
+                    select(d);
+                    kunlun::flash_attention_complete(g->contexts[d]->attention, d);
+                    g->pending[d] = false;
+                }
+            }
+            if (!ok) return -1;
+            tp_record(g, TP_FLASH, begin); ++g->parallel_nodes;
+            return 1;
+        }
     }
     const char *global_max=std::getenv("GGML_KUNLUN_TP_FA_GLOBAL_MAX");
     const bool shared=!rope && global_max && !std::strcmp(global_max,"1");
