@@ -141,6 +141,9 @@ struct backend_context {
     std::map<int,size_t> glu_rows;
     kunlun::Q6KWorkspace q6[2];
     size_t q6_calls[2]={};
+    kunlun::M1DecodeWorkspace m1;
+    ggml_cgraph * m1_plan_graph = nullptr;
+    struct SingleM1GraphPlan * m1_plan_ptr = nullptr;
     kunlun::NativeQ4Workspace native[2];
     kunlun::CommonQ4Workspace common[2];
     size_t i8_mm[2] = {}, q4_mm[2] = {};
@@ -799,6 +802,8 @@ void get_rows_compute(backend_context *ctx,ggml_tensor *t) {
     }
 }
 
+#include "single-m1-decode.inc"
+
 bool supports_op(ggml_backend_dev_t, const ggml_tensor * t) {
     if (t->op == GGML_OP_NONE || t->op == GGML_OP_VIEW || t->op == GGML_OP_RESHAPE || t->op == GGML_OP_TRANSPOSE || t->op == GGML_OP_PERMUTE) return true;
     const auto * a = t->src[0]; const auto * b = t->src[1];
@@ -950,12 +955,13 @@ ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
             for(size_t i=0;i<6;++i)if(c->pair_skips[i])std::fprintf(stderr,"KUNLUN GateUp skip PD%d: reason=%s count=%zu\n",c->id,skips[i],c->pair_skips[i]);
             for(size_t i=0;i<9;++i)if(c->pair_reasons[i])std::fprintf(stderr,"KUNLUN GateUp decline PD%d: reason=%s count=%zu\n",c->id,reasons[i],c->pair_reasons[i]);
         }
-        delete c; delete b;
+        single_m1_destroy(c); delete c; delete b;
     };
     iface.graph_compute = [](ggml_backend_t b, ggml_cgraph * graph) {
         std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
         auto * c = (backend_context *)b->context;
         K200_DIAG_SCOPE(backend_diag,"xpu.graph","kunlun","",0,c->id);
+        if (single_m1_try_execute(c, graph)) return GGML_STATUS_SUCCESS;
         ActivationGraphScope activation_scope(c,graph);
         GateUpGraphScope pair_scope(c,graph);
         for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
