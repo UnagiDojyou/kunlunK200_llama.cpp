@@ -12,6 +12,9 @@ run() {
     tail -8 "$KUNLUN_LOG_DIR/$name.txt"
 }
 export GGML_KUNLUN_REQUANT_I8=0
+# Exact/requant checks exercise the legacy profiles. The model checks below use
+# the current common-Q4 default.
+export GGML_KUNLUN_COMMON_Q4=0
 run backend-contract "$bin/kunlun-backend-contract"
 run adapter-ops "$bin/test-backend-ops" -b KUNLUN0 -o SET_ROWS,RMS_NORM,SILU,ADD,MUL,SCALE
 for pd in 0 1; do
@@ -34,6 +37,7 @@ for fraction in 0 0.25 1; do
     run "adapter-clear-fast-$fraction" "$bin/kunlun-gemv-bench" 256 65 4 1 2
 done
 unset GGML_KUNLUN_TEST_CHUNKS GGML_KUNLUN_TEST_CLEAR GGML_KUNLUN_TEST_SPLIT_FRACTION GGML_KUNLUN_TEACHER_TOKENS
+export GGML_KUNLUN_COMMON_Q4=1
 run model-cpu "$bin/kunlun-llm-smoke" "$model" cpu 8 "$KUNLUN_LOG_DIR/model-cpu.bin"
 export GGML_KUNLUN_TEACHER_TOKENS="$(python3 - "$KUNLUN_LOG_DIR/model-cpu.txt" <<'PY'
 import re,sys

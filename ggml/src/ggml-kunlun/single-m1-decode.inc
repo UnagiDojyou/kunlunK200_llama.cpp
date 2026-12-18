@@ -432,7 +432,7 @@ static bool single_m1_try_execute(backend_context * c, ggml_cgraph * graph) {
 
         const void * ffn_res_in = (li == 0) ? lp.attn_res_t->data : lp.attn_add_t->data;
         kunlun::m1_submit_1pd_ffn(
-            c->m1, id,
+            c->m1, id, lp.layer_idx,
             lp.ffn_add_t->data, partial_buf, ffn_res_in, lp.ffn_norm_w->data, lp.ffn_eps,
             lp.wg, lp.wu, lp.swap_glu,
             partial_buf, lp.wd);
