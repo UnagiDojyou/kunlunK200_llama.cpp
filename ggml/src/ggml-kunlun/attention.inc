@@ -100,6 +100,7 @@ void attention_compute(backend_context *ctx,ggml_tensor *t) {
         ok=kunlun::attention_softmax(ctx->attention,ctx->id,t->data,ggml_nbytes(t),a->data,ggml_nbytes(a),b?b->data:nullptr,b?ggml_nbytes(b):0,p);
     } else if(t->op==GGML_OP_ROPE) {
         kunlun::Rope4Layout p{};GGML_ASSERT(!*attention_parameters(t,p));
+        if (pp_w8_neox_active[ctx->id] && p.mode == 0 && p.n_dims == 128 && p.x.ne[0] == 128) p.mode = 2;
         ok=kunlun::attention_rope(ctx->attention,ctx->id,t->data,ggml_nbytes(t),a->data,ggml_nbytes(a),(const int32_t*)b->data,ggml_nbytes(b),p);
     } else {
         kunlun::Tensor4Layout p{};GGML_ASSERT(!*attention_copy_reason(t,p));

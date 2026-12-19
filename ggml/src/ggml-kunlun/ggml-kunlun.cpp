@@ -1,3 +1,5 @@
+#include <chrono>
+#include <map>
 #include <functional>
 #include <condition_variable>
 #include <thread>
@@ -87,7 +89,7 @@ struct tensor_parts {
     void * ptr[2] = {};
     size_t bytes[2] = {}, physical[2] = {};
     int rows[2] = {}, k = 0;
-    bool packed = false, native = false, common = false, q6 = false;
+    bool packed = false, native = false, common = false, q6 = false, neox_rope_perm = false;
     std::unique_ptr<kunlun::Q6KWeight> q6_weight[2];
     std::unique_ptr<kunlun::CommonQ4Weight> common_weight[2];
     std::vector<char> original;
@@ -117,6 +119,8 @@ struct ActivationShare {
     size_t graphs=0,groups=0,write_invalidations=0;
     size_t prepares[2]={},hits[2]={},fallback[2]={},peer_saved_bytes=0,peer_saved_calls=0;
 };
+bool pp_w8_neox_active[2] = {false, false};
+
 struct backend_context {
     ggml_kunlun_tp_profile tp_profile{};
     ActivationShare activation;
@@ -142,6 +146,7 @@ struct backend_context {
     kunlun::Q6KWorkspace q6[2];
     size_t q6_calls[2]={};
     kunlun::M1DecodeWorkspace m1;
+    kunlun::PPPrefillWorkspace pp;
     ggml_cgraph * m1_plan_graph = nullptr;
     struct SingleM1GraphPlan * m1_plan_ptr = nullptr;
     kunlun::NativeQ4Workspace native[2];
@@ -201,7 +206,7 @@ void repack(tensor_parts * p, size_t first, size_t last) {
         if (p->common) {
             if (hi > lo) {
                 auto & w=*p->common_weight[id];auto before=w.statistics();
-                w.upload(p->original.data()+start*row_bytes,p->bytes[id]);auto after=w.statistics();
+                w.upload(p->original.data()+start*row_bytes,p->bytes[id],p->neox_rope_perm); if (w.pp_w8_neox()) pp_w8_neox_active[id] = true;auto after=w.statistics();
                 common_uploads[id]+=after.uploads-before.uploads;common_upload_bytes[id]+=after.upload_bytes-before.upload_bytes;
                 common_pack_ns[id]+=(size_t)((after.pack_ms-before.pack_ms)*1e6);
                 common_h2d_ns[id]+=(size_t)((after.upload_ms-before.upload_ms)*1e6);
@@ -803,6 +808,7 @@ void get_rows_compute(backend_context *ctx,ggml_tensor *t) {
 }
 
 #include "single-m1-decode.inc"
+#include "single-pp-prefill.inc"
 
 bool supports_op(ggml_backend_dev_t, const ggml_tensor * t) {
     if (t->op == GGML_OP_NONE || t->op == GGML_OP_VIEW || t->op == GGML_OP_RESHAPE || t->op == GGML_OP_TRANSPOSE || t->op == GGML_OP_PERMUTE) return true;
@@ -820,6 +826,7 @@ bool supports_op(ggml_backend_dev_t, const ggml_tensor * t) {
         }
     }
     if (!a) return false;
+    if (ggml_is_empty(t) && (t->op == GGML_OP_GET_ROWS || t->op == GGML_OP_ADD || t->op == GGML_OP_MUL || t->op == GGML_OP_RMS_NORM || t->op == GGML_OP_MUL_MAT || t->op == GGML_OP_GLU || t->op == GGML_OP_SCALE || t->op == GGML_OP_UNARY || t->op == GGML_OP_CONT)) return true;
     if(t->op==GGML_OP_GET_ROWS)return get_rows_supported(t);
     if(t->op==GGML_OP_FLASH_ATTN_EXT){
         kunlun::Flash4Layout p{};const char *reason=flash_parameters(t,p);
@@ -962,11 +969,16 @@ ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
         auto * c = (backend_context *)b->context;
         K200_DIAG_SCOPE(backend_diag,"xpu.graph","kunlun","",0,c->id);
         if (single_m1_try_execute(c, graph)) return GGML_STATUS_SUCCESS;
+        int pp_start_node = 0;
+        if (single_pp_try_execute(c, graph, pp_start_node)) {
+            if (pp_start_node >= ggml_graph_n_nodes(graph)) return GGML_STATUS_SUCCESS;
+        }
         ActivationGraphScope activation_scope(c,graph);
         GateUpGraphScope pair_scope(c,graph);
-        for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
+        for (int i = pp_start_node; i < ggml_graph_n_nodes(graph); ++i) {
             auto * t = ggml_graph_node(graph,i);
             if(t->op==GGML_OP_GET_ROWS && !(t->flags & GGML_TENSOR_FLAG_COMPUTE))continue;
+            if (ggml_is_empty(t)) continue;
             if(pair_scope.execute(t)){i+=pair_scope.extra_skip;continue;}
             if(c->activation.enabled)activation_write(c,t);
             K200_DIAG_SCOPE(node_diag,"xpu.node",ggml_op_name(t->op),t->name,0,c->id);
@@ -1076,6 +1088,7 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
             auto p = std::unique_ptr<tensor_parts>(new tensor_parts{});
             GGML_ASSERT(ggml_is_matrix(t));
             p->packed=use_i8(t); p->native=use_native(t);p->common=use_common(t);p->q6=use_q6(t); p->k=t->ne[0];
+            p->neox_rope_perm = (!c->type->split && p->common && p->k == 4096 && t->ne[1] == 4096 && (std::strstr(t->name, "attn_q.weight") || std::strstr(t->name, "attn_k.weight")));
             if (p->packed || p->native || p->common || p->q6) p->original.resize(ggml_nbytes(t));
             if (c->type->split) { p->rows[0] = t->ne[1] * c->type->fraction; if(p->q6)p->rows[0]=p->rows[0]/32*32; p->rows[1] = t->ne[1] - p->rows[0]; }
             else p->rows[c->type->id]=t->ne[1];
