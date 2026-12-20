@@ -2,6 +2,8 @@
 
 2026-12-20。worktree `k200-pp1pd-1500-llama` の未コミット差分 (`574332e` 基点) を確認し、`master` に統合した。`vendor/KunlunK200` はライブラリ側 `main` の統合コミットに更新した。検証ログは `results/k200-pp1pd-1500-verify-20261220.tGWu0a/` に保存した。
 
+> 2026-12-20 追記: 項目 5 のグラフマッチング前提と未検証条件に対して、32 層完全グラフ限定、attn-only 出力消費検証、状態/KV ライフサイクル検証を追加した。詳細は `docs/backend/kunlun-pp1pd-1500-fix-report.ja.md`。プラン再コンパイルと PP W8 レイアウト波及は残課題。
+
 ## 変更概要
 
 - `ggml/src/ggml-kunlun/single-pp-prefill.inc` を追加。単一PD の Llama 7B Q4_0 prefill グラフ (M>=16) をパターンマッチし、`kunlun::pp_prefill_execute()` で層を融合実行する。最後の層は full-M FFN が無い場合 attn-only として WO 出力を書き、残りのグラフノードを通常ループへ引き継ぐ。

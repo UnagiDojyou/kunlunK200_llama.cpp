@@ -293,6 +293,22 @@ static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePP
         }
     }
 
+    if (out.layers.size() != 32) return fail("expected complete 32-layer graph", pos);
+    if (ended_with_attn_only) {
+        auto used_after = [&](const ggml_tensor * t) {
+            if (!t) return false;
+            for (int i = out.start_after_node; i < n_nodes; ++i) {
+                const auto * node = ggml_graph_node(graph, i);
+                for (int s = 0; s < GGML_MAX_SRC; ++s) {
+                    if (node->src[s] && single_m1_root(node->src[s]) == t) return true;
+                }
+            }
+            return false;
+        };
+        if (!used_after(out.layers.back().wo_out_t) || !used_after(out.final_add_t))
+            return fail("attn-only outputs not consumed", pos);
+    }
+
     out.n_nodes = n_nodes;
     out.valid = true;
     if (single_pp_debug()) {
