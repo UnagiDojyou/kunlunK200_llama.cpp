@@ -2,6 +2,8 @@
 
 2026-12-21。worktree `k200-pp1pd-1500-llama` の未コミット差分 (`d81f53f` 基点) を確認し、`master` に統合した。`vendor/KunlunK200` はライブラリ側 `main` の統合コミットに更新した。検証ログは `results/k200-pp1pd-layout-20261221.hOy1pp/` に保存した。
 
+> 2026-12-21 追記: 後続修正で V7 統一を既定にし、mixed Gate/Up ガードと pos/kv_slot の D2H 同期を追加した。詳細は `docs/backend/kunlun-pp1pd-1500-layout-fix-report.ja.md`。
+
 ## 変更概要
 
 - `ggml-kunlun.cpp` が `common_q4_size(k,n,t->name)` と名前付き `CommonQ4Weight` コンストラクタを使い、tensor 名に基づく PP W4 選択をライブラリへ渡す。

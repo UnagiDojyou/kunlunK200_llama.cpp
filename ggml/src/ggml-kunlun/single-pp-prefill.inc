@@ -296,6 +296,10 @@ static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePP
         }
     }
 
+    for (const auto & lp : out.layers) {
+        if (lp.wg && lp.wu && lp.wg->pp_w4_ready() != lp.wu->pp_w4_ready())
+            return fail("mixed W4/W8 gate/up", pos);
+    }
     if (out.layers.size() != 32) return fail("expected complete 32-layer graph", pos);
     if (ended_with_attn_only && out.start_after_node < n_nodes) {
         auto used_after = [&](const ggml_tensor * t) {
@@ -333,27 +337,38 @@ static bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int 
     const auto & L0 = plan.layers[0];
 
     std::vector<int32_t> pos_h(M);
-    kunlun::select(id); kunlun::copy(pos_h.data(), L0.pos_t->data, (size_t)M * sizeof(int32_t), kunlun::CopyKind::device_to_host);
+    std::vector<int64_t> sl64;
+    std::vector<int32_t> sl32;
+    {
+        std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
+        kunlun::select(id);
+        check(kunlun::copy(pos_h.data(), L0.pos_t->data, (size_t)M * sizeof(int32_t), kunlun::CopyKind::device_to_host));
+        check(kunlun::wait());
+        if (L0.kv_slot_t->type == GGML_TYPE_I64) {
+            sl64.resize(M);
+            check(kunlun::copy(sl64.data(), L0.kv_slot_t->data, (size_t)M * sizeof(int64_t), kunlun::CopyKind::device_to_host));
+            check(kunlun::wait());
+        } else if (L0.kv_slot_t->type == GGML_TYPE_I32) {
+            sl32.resize(M);
+            check(kunlun::copy(sl32.data(), L0.kv_slot_t->data, (size_t)M * sizeof(int32_t), kunlun::CopyKind::device_to_host));
+            check(kunlun::wait());
+        } else {
+            return false;
+        }
+    }
     const int pos0 = pos_h[0];
     if (pos0 < 0) return false;
     for (int r = 0; r < M; ++r) {
         if (pos_h[r] != pos0 + r) return false;
     }
-
-    if (L0.kv_slot_t->type == GGML_TYPE_I64) {
-        std::vector<int64_t> sl(M);
-        kunlun::copy(sl.data(), L0.kv_slot_t->data, (size_t)M * sizeof(int64_t), kunlun::CopyKind::device_to_host);
+    if (!sl64.empty()) {
         for (int r = 0; r < M; ++r) {
-            if (sl[r] != (int64_t)(pos0 + r)) return false;
-        }
-    } else if (L0.kv_slot_t->type == GGML_TYPE_I32) {
-        std::vector<int32_t> sl(M);
-        kunlun::copy(sl.data(), L0.kv_slot_t->data, (size_t)M * sizeof(int32_t), kunlun::CopyKind::device_to_host);
-        for (int r = 0; r < M; ++r) {
-            if (sl[r] != (pos0 + r)) return false;
+            if (sl64[r] != (int64_t)(pos0 + r)) return false;
         }
     } else {
-        return false;
+        for (int r = 0; r < M; ++r) {
+            if (sl32[r] != (pos0 + r)) return false;
+        }
     }
 
     get_rows_compute(c, plan.embd_t);
