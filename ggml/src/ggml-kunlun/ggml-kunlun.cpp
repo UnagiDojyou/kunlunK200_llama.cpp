@@ -1065,7 +1065,7 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
         type_iface.get_alloc_size = [](ggml_backend_buffer_type_t b, const ggml_tensor * t) {
             if (((type_context *)b->context)->split) return ggml_nbytes(t);
             if (use_q6(t)) return kunlun::q6_k_size(t->ne[0],t->ne[1]);
-            if (use_common(t)) return kunlun::common_q4_size(t->ne[0],t->ne[1]);
+            if (use_common(t)) return kunlun::common_q4_size(t->ne[0],t->ne[1],t->name);
             if (use_native(t)) return kunlun::native_q4_size(t->ne[0],t->ne[1]);
             return use_i8(t) ? packed_size(t->ne[0],t->ne[1]) : ggml_nbytes(t);
         };
@@ -1094,13 +1094,13 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
             else p->rows[c->type->id]=t->ne[1];
             for (int d=0;d<2;++d) {
                 p->bytes[d] = (size_t)p->rows[d]*ggml_row_size(t->type,t->ne[0]);
-                p->physical[d] = p->q6 ? kunlun::q6_k_size(p->k,p->rows[d]) : p->common ? kunlun::common_q4_size(p->k,p->rows[d]) : p->native ? kunlun::native_q4_size(p->k,p->rows[d]) : p->packed ? packed_size(p->k,p->rows[d]) : p->bytes[d];
+                p->physical[d] = p->q6 ? kunlun::q6_k_size(p->k,p->rows[d]) : p->common ? kunlun::common_q4_size(p->k,p->rows[d],t->name) : p->native ? kunlun::native_q4_size(p->k,p->rows[d]) : p->packed ? packed_size(p->k,p->rows[d]) : p->bytes[d];
                 if (p->bytes[d]) {
                     p->ptr[d] = c->type->split ? allocate(d,p->physical[d]) : t->data;
                     if (!p->ptr[d]) { for(int j=0;j<d;++j) { p->q6_weight[j].reset();p->common_weight[j].reset();release(j,p->ptr[j],p->physical[j]); } return GGML_STATUS_ALLOC_FAILED; }
                     if(p->q6)p->q6_weight[d].reset(new kunlun::Q6KWeight(d,p->k,p->rows[d],p->ptr[d],p->physical[d]));
                     if (p->common) {
-                        p->common_weight[d].reset(new kunlun::CommonQ4Weight(d,p->k,p->rows[d],p->ptr[d],p->physical[d]));
+                        p->common_weight[d].reset(new kunlun::CommonQ4Weight(d,p->k,p->rows[d],p->ptr[d],p->physical[d],t->name));
                         ++common_regions[d];common_region_bytes[d]+=p->physical[d];
                     }
                 }

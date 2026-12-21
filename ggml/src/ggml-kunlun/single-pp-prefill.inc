@@ -77,7 +77,7 @@ static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePP
         const auto * w = mm->src[0];
         if (!w || w->type != GGML_TYPE_Q4_0 || w->ne[0] != exp_k || w->ne[1] != exp_n || !w->extra) return nullptr;
         auto * parts = static_cast<const tensor_parts *>(w->extra);
-        if (!parts->common_weight[id] || !parts->common_weight[id]->pp_w8_ready()) return nullptr;
+        if (!parts->common_weight[id] || (!parts->common_weight[id]->pp_w8_ready() && !parts->common_weight[id]->v7_wave60())) return nullptr;
         return parts->common_weight[id].get();
     };
 
@@ -203,7 +203,10 @@ static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePP
         lp.wk  = get_pp_w8(mm_k, 4096, 4096);
         lp.wv  = get_pp_w8(mm_v, 4096, 4096);
         lp.wwo = get_pp_w8(wo,   4096, 4096);
-        if (!lp.wq || !lp.wk || !lp.wv || !lp.wwo || !lp.wq->pp_w8_neox() || !lp.wk->pp_w8_neox()) {
+        if (!lp.wq || !lp.wk || !lp.wv || !lp.wwo) {
+            pos = layer_start; break;
+        }
+        if (lp.wq->pp_w8_ready() && (!lp.wq->pp_w8_neox() || !lp.wk->pp_w8_neox())) {
             pos = layer_start; break;
         }
 
@@ -294,7 +297,7 @@ static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePP
     }
 
     if (out.layers.size() != 32) return fail("expected complete 32-layer graph", pos);
-    if (ended_with_attn_only) {
+    if (ended_with_attn_only && out.start_after_node < n_nodes) {
         auto used_after = [&](const ggml_tensor * t) {
             if (!t) return false;
             for (int i = out.start_after_node; i < n_nodes; ++i) {
