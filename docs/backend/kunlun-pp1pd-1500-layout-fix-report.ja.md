@@ -2,6 +2,8 @@
 
 2026-12-21。`kunlun-pp1pd-1500-layout-review.ja.md` の項目 2, 4, 8 と V7 統一の既定化に対応した。検証ログは `results/k200-pp1pd-layout-20261221.hOy1pp/` に保存した。
 
+> 2026-12-22 追記: 0.7.19 で V7 の scratch FA と SM2LM バックオフを追加したが、50 回ストレスで TG タイムアウトが再現した。詳細は `docs/backend/kunlun-pp1pd-1500-pptg-stability-review.ja.md`。
+
 ## 変更
 
 - ライブラリ 0.7.18 を要求するよう `find_package(KunlunK200 0.7.18 CONFIG REQUIRED)` を更新。
