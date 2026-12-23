@@ -110,7 +110,9 @@ static bool single_m1_compile(backend_context * c, ggml_cgraph * graph, SingleM1
         const auto * w = mm->src[0];
         if (!w || w->type != GGML_TYPE_Q4_0 || w->ne[0] != exp_k || w->ne[1] != exp_n || !w->extra) return nullptr;
         auto * parts = static_cast<const tensor_parts *>(w->extra);
-        if (!parts->common_weight[id] || !kunlun::m1_v7_weight_ready(*parts->common_weight[id])) return nullptr;
+        if (!parts->common_weight[id]) return nullptr;
+        // Validate the three FFN projections as a group below.
+        if (exp_k == 4096 && exp_n == 4096 && !kunlun::m1_v7_weight_ready(*parts->common_weight[id])) return nullptr;
         return parts->common_weight[id].get();
     };
 
@@ -279,7 +281,8 @@ static bool single_m1_compile(backend_context * c, ggml_cgraph * graph, SingleM1
         lp.wg = get_q4(fm0, 4096, 11008);
         lp.wu = get_q4(fm1, 4096, 11008);
         lp.wd = get_q4(fdn, 11008, 4096);
-        if (!lp.wg || !lp.wu || !lp.wd) return fail("ffn V7 weight", pos + 3);
+        if (!lp.wg || !lp.wu || !lp.wd || !kunlun::m1_1pd_ffn_ready(*lp.wg, *lp.wu, *lp.wd))
+            return fail("ffn decode layout", pos + 3);
         if (!single_m1_plain_f32(fdn, id) || fdn->ne[0] != 4096 || fdn->ne[1] != 1) return fail("down shape", pos + 6);
 
         lp.ffn_add_t = fadd;
@@ -347,6 +350,8 @@ static bool single_m1_compile(backend_context * c, ggml_cgraph * graph, SingleM1
 
 static bool single_m1_cache_matches(const SingleM1GraphPlan & p, ggml_cgraph * graph) {
     if (!p.valid || ggml_graph_n_nodes(graph) != p.n_nodes) return false;
+    // Graph arenas can be recycled across a prompt and a decode step.
+    if (p.embd_t->op != GGML_OP_GET_ROWS || ggml_nelements(p.embd_t) != 4096) return false;
     if (p.embd_t->data != p.key_ptrs[0] ||
         p.layers[0].ffn_add_t->data != p.key_ptrs[1] ||
         p.layers.back().ffn_add_t->data != p.key_ptrs[2] ||
