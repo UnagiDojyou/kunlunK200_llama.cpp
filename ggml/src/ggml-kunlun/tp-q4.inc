@@ -68,10 +68,35 @@ bool tp_prepare_inputs(TPGroupExecutor * g,ggml_tensor ** t) {
     if(fresh)tp_record(g,k==2048?TP_WO_QUANT:(k==5504?TP_DOWN_QUANT:TP_GATE_QUANT),begin);
     return true;
 }
+static bool tp_pp_run(TPGroupExecutor *g,ggml_tensor **out,ggml_tensor **src,
+        const kunlun::CommonQ4Weight **w,const kunlun::CommonQ4Weight **up=nullptr) {
+    const int rows=out[0]->ne[1];
+    if(!g->v7pp || tp_serial() || (rows!=512 && rows!=256 && rows!=128))return false;
+    for(int d=0;d<2;++d)if(!w[d]->v7_wave60() || (up && !up[d]->v7_wave60()) ||
+        out[d]->ne[1]!=rows || !tp_plain_f32(out[d],d) || !tp_plain_f32(src[d],d))return false;
+    if(!g->drain())GGML_ABORT("TP PP drain failed");
+    for(int d=0;d<2;d++){
+        g->pp[d].prepare(d);
+        kunlun::kv_max_invalidate(d,out[d]->data,ggml_nbytes(out[d]));
+        g->inputs[d]=nullptr;
+    }
+    auto work=[&](int d){g->pp[d].run(d,out[d]->data,src[d]->data,rows,*w[d],up?up[d]:nullptr);};
+    g->pd1_worker.dispatch([&](){work(1);});
+    work(0);
+    g->pd1_worker.join_task();
+    g->parallel_nodes+=up?3:1;
+    return true;
+}
 int tp_q4_execute(TPGroupExecutor * g,ggml_tensor ** t) {
     if(!tp_ffn_enabled() || (t[0]->op!=GGML_OP_MUL_MAT && t[1]->op!=GGML_OP_MUL_MAT))return 0;
     if(t[0]->src[0]->type!=GGML_TYPE_Q4_0 && t[1]->src[0]->type!=GGML_TYPE_Q4_0)return 0;
     if(!tp_q4_tensor(t[0],0) || !tp_q4_tensor(t[1],1))return -1;
+    if(g->v7pp && t[0]->ne[1]>1 && t[0]->ne[0]!=5504) {
+        ggml_tensor *inputs[]={t[0]->src[1],t[1]->src[1]};
+        const kunlun::CommonQ4Weight *weights[2];
+        for(int d=0;d<2;++d)weights[d]=((tensor_parts*)t[d]->src[0]->extra)->common_weight[d].get();
+        if(tp_pp_run(g,t,inputs,weights))return 1;
+    }
     if(!tp_prepare_inputs(g,t))return -1;
     const int k=t[0]->src[0]->ne[0],m=t[0]->ne[1];
     const uint64_t begin=tp_now();

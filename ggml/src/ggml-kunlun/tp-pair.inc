@@ -58,6 +58,11 @@ bool tp_gate_glu_execute(TPGroupExecutor * g,ggml_cgraph ** graphs,
         if (y<x+ggml_nbytes(input) && x<y+ggml_nbytes(out)) return false;
     }
     if (swap[0]!=swap[1]) return false;
+    if (g->v7pp && rows>1 && !((desc[i].logical->flags|desc[i+1].logical->flags)&
+            (GGML_TENSOR_FLAG_NO_FUSION|GGML_TENSOR_FLAG_OUTPUT))) {
+        ggml_tensor *inputs[]={mm[0][0]->src[1],mm[0][1]->src[1]};
+        if(tp_pp_run(g,glu,inputs,weights[swap[0]],weights[!swap[0]]))return true;
+    }
     const char * pair_flag=kunlun_default_on("GGML_KUNLUN_TP_PAIR");
     // Keep the same GEMV dispatch as the ordinary group, including Pair declines.
     if (rows==1 && (!pair_flag || std::strcmp(pair_flag,"1")!=0)) return false;
