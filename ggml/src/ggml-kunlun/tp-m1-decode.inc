@@ -1476,9 +1476,13 @@ static ggml_status tp_compute_full_graph(
     //    with L3 SRAM residual ping-pong, lock-free atomic spin barriers, and overlapped launch || P2P!
     static const bool use_l3_res = []() { const char * e = std::getenv("KUNLUN_TP_L3_RES"); return !e || std::strcmp(e, "0") != 0; }();
     static const bool use_l3_nw  = []() { const char * e = std::getenv("KUNLUN_TP_L3_NW"); return !e || std::strcmp(e, "0") != 0; }();
-    static const bool env_ovl    = []() { const char * e = std::getenv("KUNLUN_TP_OVL_P2P"); return !e || std::strcmp(e, "0") != 0; }();
-    static const bool env_rfw    = []() { const char * e = std::getenv("KUNLUN_TP_RFW"); return !e || std::strcmp(e, "0") != 0; }();
-    const bool use_ovl = env_ovl && env_rfw && (pos_val < 128);
+    static const bool env_qkv1     = []() { const char * e = std::getenv("KUNLUN_TP_QKV1"); return !e || std::strcmp(e, "0") != 0; }();
+    static const bool env_ovl      = []() { const char * e = std::getenv("KUNLUN_TP_OVL_P2P"); return !e || std::strcmp(e, "0") != 0; }();
+    static const bool env_rfw      = []() { const char * e = std::getenv("KUNLUN_TP_RFW"); return !e || std::strcmp(e, "0") != 0; }();
+    static const bool env_rfw_long = []() { const char * e = std::getenv("KUNLUN_TP_RFW_LONG"); return !e || std::strcmp(e, "0") != 0; }();
+    static const bool env_push_p2p = []() { const char * e = std::getenv("KUNLUN_TP_PUSH_P2P"); return !e || std::strcmp(e, "0") != 0; }();
+    const int ovl_max_pos = env_rfw_long ? 2048 : 128;
+    const bool use_ovl = env_qkv1 && env_ovl && env_rfw && (pos_val >= 0 && pos_val < ovl_max_pos);
     const size_t n_layers = (fp.n_subgraphs - 1) / 2;
     char * pbase0 = (char *)kunlun::m1_partial_buf(g->m1[0], 0);
     char * pbase1 = (char *)kunlun::m1_partial_buf(g->m1[1], 1);
@@ -1513,6 +1517,8 @@ static ggml_status tp_compute_full_graph(
     };
 
     std::atomic<int> b0_comp{0}, b1_comp{0};
+    std::atomic<int> attn_done[2]{{0}, {0}};
+    std::atomic<int> ffn_done[2]{{0}, {0}};
     auto wait_both = [&](int d, int step) {
         if (d == 0) {
             kunlun::m1_wait_device(0);
@@ -1524,9 +1530,21 @@ static ggml_status tp_compute_full_graph(
             while (b0_comp.load(std::memory_order_acquire) < step) {}
         }
     };
+    auto p2p_xfer = [&](int dst, void * dp, int src, const void * sp, size_t bytes) {
+        if (bytes > 16384) {
+            kunlun::m1_peer_copy_direct(dst, dp, src, sp, 16384);
+            kunlun::m1_peer_copy_direct(dst, (char *)dp + 16384, src, (const char *)sp + 16384, bytes - 16384);
+        } else {
+            kunlun::m1_peer_copy_direct(dst, dp, src, sp, bytes);
+        }
+    };
     auto p2p_recv = [&](int d, int pslot, size_t bytes) {
-        if (d == 0) kunlun::m1_peer_copy_direct(0, peer0[pslot], 1, pbuf1[pslot], bytes);
-        else        kunlun::m1_peer_copy_direct(1, peer1[pslot], 0, pbuf0[pslot], bytes);
+        if (d == 0) p2p_xfer(0, peer0[pslot], 1, pbuf1[pslot], bytes);
+        else        p2p_xfer(1, peer1[pslot], 0, pbuf0[pslot], bytes);
+    };
+    auto p2p_push = [&](int d, int pslot, size_t bytes) {
+        if (d == 0) p2p_xfer(1, peer1[pslot], 0, pbuf0[pslot], bytes);
+        else        p2p_xfer(0, peer0[pslot], 1, pbuf1[pslot], bytes);
     };
 
     // Launch PD1 full 32-layer + LMHead loop
@@ -1545,29 +1563,44 @@ static ggml_status tp_compute_full_graph(
         for (size_t li = 0; li < n_layers; ++li) {
             const auto & ap = fp.groups[li * 2];
             const auto & ffn = fp.groups[li * 2 + 1];
-            wait_both(1, ++step);
             const uint32_t s_wo = seq_for(li * 2);
             const uint32_t s_dn = seq_for(li * 2 + 1);
             void * f_res_out = use_l3_res ? l3r1[0] : ffn.add_t[1]->data;
             const void * f_res_in = (li == 0) ? ap.embd_t[1]->data : (use_l3_res ? l3r1[1] : ffn.residual_t[1]->data);
-            if (use_ovl) {
+            if (use_ovl && env_push_p2p) {
+                kunlun::m1_wait_device(1);
+                attn_done[1].store((int)li + 1, std::memory_order_release);
                 kunlun::m1_submit_ffn_group(
                     g->m1[1], 1,
                     f_res_out, pbuf1[0], f_res_in, nw1[li * 2 + 1], ffn.eps,
                     ffn.wg[1], ffn.wu[1], ffn.swap_glu,
                     pbuf1[1], ffn.wd[1], ffn.ffn_layer_idx,
                     peer1[0], s_wo, s_dn);
-                p2p_recv(1, 0, 16384 + 64);
+                while (ffn_done[0].load(std::memory_order_acquire) < (int)li) {}
+                p2p_push(1, 0, 16384 + 64);
+                kunlun::m1_wait_device(1);
+                ffn_done[1].store((int)li + 1, std::memory_order_release);
             } else {
-                p2p_recv(1, 0, 16384);
-                kunlun::m1_submit_ffn_group(
-                    g->m1[1], 1,
-                    f_res_out, pbuf1[0], f_res_in, nw1[li * 2 + 1], ffn.eps,
-                    ffn.wg[1], ffn.wu[1], ffn.swap_glu,
-                    pbuf1[1], ffn.wd[1], ffn.ffn_layer_idx,
-                    peer1[0], 0u, 0u);
+                wait_both(1, ++step);
+                if (use_ovl) {
+                    kunlun::m1_submit_ffn_group(
+                        g->m1[1], 1,
+                        f_res_out, pbuf1[0], f_res_in, nw1[li * 2 + 1], ffn.eps,
+                        ffn.wg[1], ffn.wu[1], ffn.swap_glu,
+                        pbuf1[1], ffn.wd[1], ffn.ffn_layer_idx,
+                        peer1[0], s_wo, s_dn);
+                    p2p_recv(1, 0, 16384 + 64);
+                } else {
+                    p2p_recv(1, 0, 16384);
+                    kunlun::m1_submit_ffn_group(
+                        g->m1[1], 1,
+                        f_res_out, pbuf1[0], f_res_in, nw1[li * 2 + 1], ffn.eps,
+                        ffn.wg[1], ffn.wu[1], ffn.swap_glu,
+                        pbuf1[1], ffn.wd[1], ffn.ffn_layer_idx,
+                        peer1[0], 0u, 0u);
+                }
+                wait_both(1, ++step);
             }
-            wait_both(1, ++step);
 
             if (li + 1 < n_layers) {
                 const auto & apn = fp.groups[(li + 1) * 2];
@@ -1579,11 +1612,20 @@ static ggml_status tp_compute_full_graph(
                         apn.wq[1], apn.wk[1], apn.wv[1],
                         pos_val, apn.freq_base, apn.freq_scale,
                         peer1[1], s_dn)) {
-                    p2p_recv(1, 1, 16384 + 64);
-                    kunlun::m1_submit_attn_rfw_fast(
-                        g->m1[1], 1, apn.layer_idx,
-                        apn.k_cache_t[1]->data, apn.v_cache_t[1]->data, pos_val, 2048,
-                        apn.scale, pbuf1[0], apn.wwo[1], seq_for((li + 1) * 2));
+                    if (env_push_p2p) {
+                        kunlun::m1_submit_attn_rfw_fast(
+                            g->m1[1], 1, apn.layer_idx,
+                            apn.k_cache_t[1]->data, apn.v_cache_t[1]->data, pos_val, 2048,
+                            apn.scale, pbuf1[0], apn.wwo[1], seq_for((li + 1) * 2));
+                        while (attn_done[0].load(std::memory_order_acquire) < (int)li + 1) {}
+                        p2p_push(1, 1, 16384 + 64);
+                    } else {
+                        p2p_recv(1, 1, 16384 + 64);
+                        kunlun::m1_submit_attn_rfw_fast(
+                            g->m1[1], 1, apn.layer_idx,
+                            apn.k_cache_t[1]->data, apn.v_cache_t[1]->data, pos_val, 2048,
+                            apn.scale, pbuf1[0], apn.wwo[1], seq_for((li + 1) * 2));
+                    }
                 } else {
                     p2p_recv(1, 1, 16384);
                     kunlun::m1_submit_attn_group(
@@ -1600,7 +1642,12 @@ static ggml_status tp_compute_full_graph(
                     kunlun::m1_submit_tp_final_lmhead(
                         g->m1[1], 1, lm_peer1, pbuf1[1], lm_res_in, nw1[fp.n_subgraphs - 1], p_lm.eps,
                         *p_lm.w_out[1], 63, 62, peer1[1], s_dn);
-                    p2p_recv(1, 1, 16384 + 64);
+                    if (env_push_p2p) {
+                        while (attn_done[0].load(std::memory_order_acquire) < (int)li + 1) {}
+                        p2p_push(1, 1, 16384 + 64);
+                    } else {
+                        p2p_recv(1, 1, 16384 + 64);
+                    }
                 } else {
                     p2p_recv(1, 1, 16384);
                     kunlun::m1_submit_tp_final_lmhead(
@@ -1631,32 +1678,50 @@ static ggml_status tp_compute_full_graph(
         for (size_t li = 0; li < n_layers; ++li) {
             const auto & ap = fp.groups[li * 2];
             const auto & ffn = fp.groups[li * 2 + 1];
-            wait_both(0, ++step);
-            if (prof) { double t1 = now_ms(); fg_t[1] += (t1 - t0); t0 = t1; }
             const uint32_t s_wo = seq_for(li * 2);
             const uint32_t s_dn = seq_for(li * 2 + 1);
             void * f_res_out = use_l3_res ? l3r0[0] : ffn.add_t[0]->data;
             const void * f_res_in = (li == 0) ? ap.embd_t[0]->data : (use_l3_res ? l3r0[1] : ffn.residual_t[0]->data);
-            if (use_ovl) {
+            if (use_ovl && env_push_p2p) {
+                kunlun::m1_wait_device(0);
+                attn_done[0].store((int)li + 1, std::memory_order_release);
+                if (prof) { double t1 = now_ms(); fg_t[1] += (t1 - t0); t0 = t1; }
                 kunlun::m1_submit_ffn_group(
                     g->m1[0], 0,
                     f_res_out, pbuf0[0], f_res_in, nw0[li * 2 + 1], ffn.eps,
                     ffn.wg[0], ffn.wu[0], ffn.swap_glu,
                     pbuf0[1], ffn.wd[0], ffn.ffn_layer_idx,
                     peer0[0], s_wo, s_dn);
-                p2p_recv(0, 0, 16384 + 64);
+                while (ffn_done[1].load(std::memory_order_acquire) < (int)li) {}
+                p2p_push(0, 0, 16384 + 64);
+                if (prof) { double t1 = now_ms(); fg_t[3] += (t1 - t0); t0 = t1; }
+                kunlun::m1_wait_device(0);
+                ffn_done[0].store((int)li + 1, std::memory_order_release);
+                if (prof) { double t1 = now_ms(); fg_t[2] += (t1 - t0); t0 = t1; }
             } else {
-                p2p_recv(0, 0, 16384);
-                kunlun::m1_submit_ffn_group(
-                    g->m1[0], 0,
-                    f_res_out, pbuf0[0], f_res_in, nw0[li * 2 + 1], ffn.eps,
-                    ffn.wg[0], ffn.wu[0], ffn.swap_glu,
-                    pbuf0[1], ffn.wd[0], ffn.ffn_layer_idx,
-                    peer0[0], 0u, 0u);
+                wait_both(0, ++step);
+                if (prof) { double t1 = now_ms(); fg_t[1] += (t1 - t0); t0 = t1; }
+                if (use_ovl) {
+                    kunlun::m1_submit_ffn_group(
+                        g->m1[0], 0,
+                        f_res_out, pbuf0[0], f_res_in, nw0[li * 2 + 1], ffn.eps,
+                        ffn.wg[0], ffn.wu[0], ffn.swap_glu,
+                        pbuf0[1], ffn.wd[0], ffn.ffn_layer_idx,
+                        peer0[0], s_wo, s_dn);
+                    p2p_recv(0, 0, 16384 + 64);
+                } else {
+                    p2p_recv(0, 0, 16384);
+                    kunlun::m1_submit_ffn_group(
+                        g->m1[0], 0,
+                        f_res_out, pbuf0[0], f_res_in, nw0[li * 2 + 1], ffn.eps,
+                        ffn.wg[0], ffn.wu[0], ffn.swap_glu,
+                        pbuf0[1], ffn.wd[0], ffn.ffn_layer_idx,
+                        peer0[0], 0u, 0u);
+                }
+                if (prof) { double t1 = now_ms(); fg_t[3] += (t1 - t0); t0 = t1; }
+                wait_both(0, ++step);
+                if (prof) { double t1 = now_ms(); fg_t[2] += (t1 - t0); t0 = t1; }
             }
-            if (prof) { double t1 = now_ms(); fg_t[3] += (t1 - t0); t0 = t1; }
-            wait_both(0, ++step);
-            if (prof) { double t1 = now_ms(); fg_t[2] += (t1 - t0); t0 = t1; }
 
             if (li + 1 < n_layers) {
                 const auto & apn = fp.groups[(li + 1) * 2];
@@ -1668,12 +1733,22 @@ static ggml_status tp_compute_full_graph(
                         apn.wq[0], apn.wk[0], apn.wv[0],
                         pos_val, apn.freq_base, apn.freq_scale,
                         peer0[1], s_dn)) {
-                    p2p_recv(0, 1, 16384 + 64);
-                    if (prof) { double t1 = now_ms(); fg_t[3] += (t1 - t0); t0 = t1; }
-                    kunlun::m1_submit_attn_rfw_fast(
-                        g->m1[0], 0, apn.layer_idx,
-                        apn.k_cache_t[0]->data, apn.v_cache_t[0]->data, pos_val, 2048,
-                        apn.scale, pbuf0[0], apn.wwo[0], seq_for((li + 1) * 2));
+                    if (env_push_p2p) {
+                        kunlun::m1_submit_attn_rfw_fast(
+                            g->m1[0], 0, apn.layer_idx,
+                            apn.k_cache_t[0]->data, apn.v_cache_t[0]->data, pos_val, 2048,
+                            apn.scale, pbuf0[0], apn.wwo[0], seq_for((li + 1) * 2));
+                        while (attn_done[1].load(std::memory_order_acquire) < (int)li + 1) {}
+                        p2p_push(0, 1, 16384 + 64);
+                        if (prof) { double t1 = now_ms(); fg_t[3] += (t1 - t0); t0 = t1; }
+                    } else {
+                        p2p_recv(0, 1, 16384 + 64);
+                        if (prof) { double t1 = now_ms(); fg_t[3] += (t1 - t0); t0 = t1; }
+                        kunlun::m1_submit_attn_rfw_fast(
+                            g->m1[0], 0, apn.layer_idx,
+                            apn.k_cache_t[0]->data, apn.v_cache_t[0]->data, pos_val, 2048,
+                            apn.scale, pbuf0[0], apn.wwo[0], seq_for((li + 1) * 2));
+                    }
                 } else {
                     p2p_recv(0, 1, 16384);
                     kunlun::m1_submit_attn_group(
@@ -1692,7 +1767,12 @@ static ggml_status tp_compute_full_graph(
                     kunlun::m1_submit_tp_final_lmhead(
                         g->m1[0], 0, p_lm.logits_t->data, pbuf0[1], lm_res_in, nw0[fp.n_subgraphs - 1], p_lm.eps,
                         *p_lm.w_out[0], 0, 63, peer0[1], s_dn);
-                    p2p_recv(0, 1, 16384 + 64);
+                    if (env_push_p2p) {
+                        while (attn_done[1].load(std::memory_order_acquire) < (int)li + 1) {}
+                        p2p_push(0, 1, 16384 + 64);
+                    } else {
+                        p2p_recv(0, 1, 16384 + 64);
+                    }
                 } else {
                     p2p_recv(0, 1, 16384);
                     kunlun::m1_submit_tp_final_lmhead(
