@@ -235,6 +235,107 @@ void repack(tensor_parts * p, size_t first, size_t last) {
     }
 }
 
+struct SmallH2DCache {
+    struct Entry { const void * ptr = nullptr; size_t size = 0; int64_t val = 0; };
+    Entry entries[16];
+    int next = 0;
+    void record(const void * ptr, const void * host, size_t size) {
+        if (size != 4 && size != 8) { invalidate_range(ptr, size); return; }
+        int64_t v = 0;
+        if (size == 4) { int32_t v32 = 0; std::memcpy(&v32, host, 4); v = v32; }
+        else           { std::memcpy(&v, host, 8); }
+        for (auto & e : entries) {
+            if (e.ptr == ptr) { e.size = size; e.val = v; return; }
+        }
+        entries[next] = {ptr, size, v};
+        next = (next + 1) & 15;
+    }
+    void invalidate_range(const void * ptr, size_t size) {
+        uintptr_t a = (uintptr_t)ptr, b = a + size;
+        for (auto & e : entries) {
+            if (e.ptr) {
+                uintptr_t ea = (uintptr_t)e.ptr, eb = ea + e.size;
+                if (a < eb && ea < b) e.ptr = nullptr;
+            }
+        }
+    }
+    void clear() { for (auto & e : entries) e.ptr = nullptr; }
+    bool lookup(const void * ptr, size_t size, int64_t & out) const {
+        for (const auto & e : entries) {
+            if (e.ptr == ptr && e.size == size) { out = e.val; return true; }
+        }
+        return false;
+    }
+};
+static SmallH2DCache g_pd0_small_h2d;
+
+struct PPInputSnoopCache {
+    struct Entry { const void * ptr = nullptr; size_t size = 0; int kind = 0; int M = 0; };
+    // kind: 1=i32 identity 0..M-1, 2=i64 identity 0..M-1, 3=f16 causal mask MxM
+    Entry entries[16];
+    int next = 0;
+    static bool is_causal_f16(const void * host, int M) {
+        const uint16_t * p = static_cast<const uint16_t *>(host);
+        constexpr uint64_t Z64 = 0ULL;
+        constexpr uint64_t N64 = 0xfc00fc00fc00fc00ULL;
+        for (int r = 0; r < M; ++r) {
+            const uint16_t * row = p + (size_t)r * M;
+            int c = 0;
+            for (; c + 3 <= r; c += 4) {
+                uint64_t v; std::memcpy(&v, row + c, 8);
+                if (v != Z64) return false;
+            }
+            for (; c <= r; ++c) if (row[c] != 0) return false;
+            for (; c < M && (c & 3); ++c) if (row[c] != 0xfc00) return false;
+            for (; c + 4 <= M; c += 4) {
+                uint64_t v; std::memcpy(&v, row + c, 8);
+                if (v != N64) return false;
+            }
+            for (; c < M; ++c) if (row[c] != 0xfc00) return false;
+        }
+        return true;
+    }
+    void record(const void * ptr, const void * host, size_t size) {
+        invalidate_range(ptr, size);
+        int kind = 0, M = 0;
+        if (size == 128*4 || size == 256*4 || size == 512*4) {
+            M = (int)(size / 4);
+            const int32_t * p = static_cast<const int32_t *>(host);
+            bool ok = true;
+            for (int i = 0; i < M; ++i) if (p[i] != i) { ok = false; break; }
+            if (ok) kind = 1;
+        } else if (size == 128*8 || size == 256*8 || size == 512*8) {
+            M = (int)(size / 8);
+            const int64_t * p = static_cast<const int64_t *>(host);
+            bool ok = true;
+            for (int i = 0; i < M; ++i) if (p[i] != (int64_t)i) { ok = false; break; }
+            if (ok) kind = 2;
+        } else if (size == 128ULL*128*2 || size == 256ULL*256*2 || size == 512ULL*512*2) {
+            M = (size == 128ULL*128*2) ? 128 : (size == 256ULL*256*2 ? 256 : 512);
+            if (is_causal_f16(host, M)) kind = 3;
+        }
+        if (!kind) return;
+        entries[next] = {ptr, size, kind, M};
+        next = (next + 1) & 15;
+    }
+    void invalidate_range(const void * ptr, size_t size) {
+        uintptr_t a = (uintptr_t)ptr, b = a + size;
+        for (auto & e : entries) {
+            if (e.ptr) {
+                uintptr_t ea = (uintptr_t)e.ptr, eb = ea + e.size;
+                if (a < eb && ea < b) e.ptr = nullptr;
+            }
+        }
+    }
+    bool match(const void * ptr, int kind, int M) const {
+        for (const auto & e : entries) {
+            if (e.ptr == ptr && e.kind == kind && e.M == M) return true;
+        }
+        return false;
+    }
+};
+static PPInputSnoopCache g_pd0_pp_snoop;
+
 void transfer(ggml_backend_buffer_t buf, const ggml_tensor * t, void * data, size_t off, size_t size, bool put) {
     std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
     GGML_ASSERT(off <= ggml_nbytes(t) && size <= ggml_nbytes(t) - off);
@@ -256,8 +357,19 @@ void transfer(ggml_backend_buffer_t buf, const ggml_tensor * t, void * data, siz
     if (!ctx->type->split) {
         select(ctx->type->id);
         void * addr = (char *)t->data + off;
+        if (ctx->type->id == 0 && put) {
+            if (off == 0 && (size == 4 || size == 8)) {
+                g_pd0_small_h2d.record(addr, data, size);
+                g_pd0_pp_snoop.invalidate_range(addr, size);
+            } else {
+                g_pd0_small_h2d.invalidate_range(addr, size);
+                if (off == 0) g_pd0_pp_snoop.record(addr, data, size);
+                else g_pd0_pp_snoop.invalidate_range(addr, size);
+            }
+        }
         check(put ? kunlun::copy(addr, data, size, kunlun::host_to_device) : kunlun::copy(data, addr, size, kunlun::device_to_host));
-        check(kunlun::wait()); return;
+        if (!put || size > 64) check(kunlun::wait());
+        return;
     }
     auto * parts = (tensor_parts *)root->extra;
     GGML_ASSERT(parts);
@@ -279,6 +391,7 @@ void transfer(ggml_backend_buffer_t buf, const ggml_tensor * t, void * data, siz
 
 void clear_device(int id, void * ptr, size_t size, uint8_t value) {
     if (!size) return;
+    if (id == 0) { g_pd0_small_h2d.invalidate_range(ptr, size); g_pd0_pp_snoop.invalidate_range(ptr, size); }
     select(id);
     std::vector<char> data(std::min<size_t>(size,1<<20),value);
     for (size_t offset=0;offset<size;offset+=data.size())
@@ -1183,6 +1296,7 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
             if (!std::strcmp(name,"ggml_backend_comm_allreduce_tensor")) return tp_ffn_enabled()?(void *)tp_allreduce_profile:(void *)tp_allreduce;
             if (!std::strcmp(name,"ggml_backend_comm_allreduce_ready")) return (void *)tp_allreduce_ready;
             if (!std::strcmp(name,"ggml_backend_meta_compute_group")) return tp_group_enabled() ? (void *)tp_compute_group : nullptr;
+            if (!std::strcmp(name,"ggml_backend_meta_compute_full_graph")) return tp_group_enabled() ? (void *)tp_compute_full_graph : nullptr;
             if (!std::strcmp(name,"ggml_backend_meta_use_child_probe")) return (void *)tp_use_child_probe;
             if (!std::strcmp(name,"ggml_backend_kunlun_tp_quantization")) return (void *)tp_quantization;
             if (!std::strcmp(name,"ggml_backend_kunlun_tp_quant_statistics")) return (void *)tp_quant_statistics;

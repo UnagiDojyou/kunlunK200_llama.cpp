@@ -69,16 +69,21 @@ struct TPPreflightNode {
     bool first_output;
 };
 
-enum class M1PlanKind : int { UNCHECKED = 0, NONE = 1, ATTN_GROUP = 2, FFN_GROUP = 3 };
+enum class M1PlanKind : int { UNCHECKED = 0, NONE = 1, ATTN_GROUP = 2, FFN_GROUP = 3, ATTN_L0_GROUP = 4, FINAL_LMHEAD_GROUP = 5 };
 
 struct M1GroupPlan {
     M1PlanKind kind = M1PlanKind::UNCHECKED;
+    int n_compute_nodes = 0;
     // RMS chain (ADD + RMS + MUL)
     ggml_tensor * add_t[2] = {};
     const ggml_tensor * partial_t[2] = {};
     const ggml_tensor * residual_t[2] = {};
     const ggml_tensor * norm_w_t[2] = {};
     float eps = 0.0f;
+    // Layer 0 GET_ROWS embedding
+    ggml_tensor * embd_t[2] = {};
+    const ggml_tensor * set_k_ids_t[2] = {};
+    const ggml_tensor * set_v_ids_t[2] = {};
     // Attn group fields
     int layer_idx = -1;
     const kunlun::CommonQ4Weight * wq[2] = {};
@@ -92,11 +97,25 @@ struct M1GroupPlan {
     ggml_tensor * wo_out_t[2] = {};
     float scale = 0.0f, freq_base = 10000.0f, freq_scale = 1.0f;
     // FFN group fields
+    int ffn_layer_idx = -1;
     const kunlun::CommonQ4Weight * wg[2] = {};
     const kunlun::CommonQ4Weight * wu[2] = {};
     const kunlun::CommonQ4Weight * wd[2] = {};
     bool swap_glu = false;
     ggml_tensor * down_out_t[2] = {};
+    // Final LMHead group fields
+    const kunlun::Q6KWeight * w_out[2] = {};
+    ggml_tensor * logits_t = nullptr;
+};
+
+struct TPFullDecodePlan {
+    bool valid = false;
+    uint64_t generation = 0;
+    size_t n_subgraphs = 0;
+    std::vector<M1GroupPlan> groups;
+    const void * nw0[65] = {};
+    const void * nw1[65] = {};
+    bool nw_cached = false;
 };
 
 struct TPPreflightGroup {
@@ -172,6 +191,31 @@ struct TPPd1Worker {
     }
 };
 
+struct TPProfSlot {
+    static constexpr int N = 16;
+    static int64_t & ns(int k) { static int64_t v[N]{}; return v[k]; }
+    static int64_t & cnt(int k) { static int64_t v[N]{}; return v[k]; }
+    static const char * name(int k) {
+        static const char * nm[N] = {
+            "pp_allreduce", "tg_allreduce", "tg_attn_grp", "tg_ffn_grp",
+            "lm_head", "group_total", "pp_attn_match", "pp_attn_run",
+            "pp_wo", "pp_gu", "pp_dn", "ew_rms_mul", "ew_add", "other13", "other14", "other15"
+        };
+        return nm[k];
+    }
+    struct Dumper {
+        ~Dumper() {
+            if (!std::getenv("TP_PROF")) return;
+            for (int k = 0; k < N; ++k) if (cnt(k))
+                std::fprintf(stderr, "[TP_PROF] %-14s cnt=%6lld avg=%8.1fus total=%8.2fms\n",
+                             name(k), (long long)cnt(k), ns(k)/1000.0/cnt(k), ns(k)/1e6);
+        }
+    };
+    int slot; int64_t t0;
+    static int64_t now() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+    TPProfSlot(int k) : slot(std::getenv("TP_PROF") ? k : -1), t0(slot >= 0 ? now() : 0) { static Dumper d; (void)d; }
+    ~TPProfSlot() { if (slot >= 0) { ns(slot) += now() - t0; ++cnt(slot); } }
+};
 struct TPGroupExecutor {
     ggml_backend_t backends[2];
     backend_context * contexts[2];
@@ -195,6 +239,9 @@ struct TPGroupExecutor {
     TPPd1Worker pd1_worker{};
     std::pair<void *, void *> m1_layer_kv[64] = {};
     int m1_layer_count = 0;
+    const void * m1_ffn_wg[64] = {};
+    int m1_ffn_layer_count = 0;
+    TPFullDecodePlan full_decode;
     const void * m1_pos_cache_ptr = nullptr;
     const void * m1_kv_idx_ptr = nullptr;
     int m1_pos_host = -1;
@@ -300,7 +347,7 @@ bool tp_allreduce_impl(void * opaque,ggml_tensor ** t,bool group_complete) {
     if (!group_complete) {
         for (int d=0;d<2;++d) { select(d); check(kunlun::wait()); }
     }
-    size_t bytes=ggml_nbytes(t[0]);
+    size_t bytes=ggml_nbytes(t[0]); TPProfSlot prof_ar(bytes>16384?0:1);
     const bool wo = group_complete &&
         tp_m1_sum_input(t[0],2048,".attn_output.weight") && tp_m1_sum_input(t[1],2048,".attn_output.weight");
     const bool down = group_complete &&
@@ -674,6 +721,7 @@ int tp_q6_output_pair(TPGroupExecutor * g, const ggml_backend_meta_node_descript
     const bool diagnostic = flag && std::strcmp(flag,"1") == 0;
     kunlun::Q6KPairTiming timing{};
     K200_DIAG_SCOPE(head_diag,"tp.head","2PD",y->name,64000);
+    TPProfSlot prof_lm(4);
     const int status = kunlun::q6_k_matmul_pair(g->contexts[0]->q6[0],g->contexts[1]->q6[1],y->data,
                                               *weights[0],*weights[1],input[0]->data,input[1]->data,
                                               diagnostic ? &timing : nullptr);
@@ -781,6 +829,7 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
     auto * g=(TPGroupExecutor *)opaque;
     if (!g || !graphs || !descriptors) return GGML_STATUS_FAILED;
     if (!g->drain()) GGML_ABORT("KUNLUN TP: entry drain failed; buffers cannot be reused");
+    TPProfSlot prof_grp(5);
     ++g->invocation;
     for(int d=0;d<2;++d){g->inputs[d]=nullptr;g->m1_q8_data[d]=nullptr;g->m1_q8_n[d]=0;}
     K200_DIAG_SCOPE(group_diag,"tp.group","group");
@@ -805,8 +854,7 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
     }
     auto cached=cache_on ? g->preflight.find(graphs[0]) : g->preflight.end();
     if (cached!=g->preflight.end()) {
-        if (cached->second.m1_plan.kind == M1PlanKind::ATTN_GROUP ||
-            cached->second.m1_plan.kind == M1PlanKind::FFN_GROUP) {
+        if ((int)cached->second.m1_plan.kind >= (int)M1PlanKind::ATTN_GROUP) {
             if (tp_m1_run_compiled_group(g, cached->second, graphs, n)) {
                 ++g->preflight_hits;
                 return GGML_STATUS_SUCCESS;
@@ -819,8 +867,7 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
         }
         if (cached->second.m1_plan.kind == M1PlanKind::UNCHECKED) {
             tp_m1_try_compile_group(g, cached->second, graphs, descriptors, n);
-            if (cached->second.m1_plan.kind == M1PlanKind::ATTN_GROUP ||
-                cached->second.m1_plan.kind == M1PlanKind::FFN_GROUP) {
+            if ((int)cached->second.m1_plan.kind >= (int)M1PlanKind::ATTN_GROUP) {
                 if (tp_m1_run_compiled_group(g, cached->second, graphs, n)) {
                     ++g->preflight_hits;
                     return GGML_STATUS_SUCCESS;
@@ -861,6 +908,7 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
     }
     if (cache_on) {
         tp_save_preflight(g,graphs,descriptors,n);
+        tp_m1_try_compile_group(g, g->preflight[graphs[0]], graphs, descriptors, n);
         ++g->preflight_misses;
     }
     }

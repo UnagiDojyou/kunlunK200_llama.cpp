@@ -434,6 +434,10 @@ extern "C" {
     typedef enum ggml_status (*ggml_backend_meta_compute_group_t)(void * comm_ctx,
         struct ggml_cgraph ** graphs, const struct ggml_backend_meta_node_descriptor * nodes,
         size_t n_nodes, uint64_t graph_generation);
+    typedef enum ggml_status (*ggml_backend_meta_compute_full_graph_t)(void * comm_ctx,
+        const struct ggml_cgraph * logical_graph,
+        struct ggml_cgraph ** graphs0, struct ggml_cgraph ** graphs1,
+        size_t n_subgraphs, uint64_t graph_generation);
     typedef bool (*ggml_backend_meta_use_child_probe_t)(ggml_backend_dev_t dev);
     // Mark a host-read terminal matmul output before graph allocation. Returns false for a graph consumer.
     GGML_API bool ggml_backend_meta_mark_first_output(const struct ggml_cgraph * graph, struct ggml_tensor * tensor);

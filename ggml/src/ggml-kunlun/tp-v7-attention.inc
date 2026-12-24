@@ -20,6 +20,7 @@ static bool tp_v7_attn(TPGroupExecutor *g,ggml_cgraph **graphs,const ggml_backen
         }
         return true;
     };
+    TPProfSlot prof_am(6);
     if(!g->drain())GGML_ABORT("TP attention drain failed");
     for(int d=0;d<2;d++){
         select(d);
@@ -69,6 +70,7 @@ static bool tp_v7_attn(TPGroupExecutor *g,ggml_cgraph **graphs,const ggml_backen
         for(auto *obj:{kc[d],vc[d],out[d]})kunlun::kv_max_invalidate(d,obj->data,ggml_nbytes(obj));
         g->inputs[d]=nullptr;
     }
+    TPProfSlot prof_arun(7);
     auto work=[&](int d){g->pp[d].attention(d,out[d]->data,in[d]->data,m,weights[d],kc[d]->data,vc[d]->data,scale[d],wo[d]);};
     g->pd1_worker.dispatch([&](){work(1);});
     work(0);

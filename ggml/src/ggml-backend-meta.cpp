@@ -2170,7 +2170,9 @@ struct ggml_backend_meta_context {
     void *                               comm_ctx       = nullptr;
     ggml_backend_comm_allreduce_tensor_t comm_allreduce = nullptr;
     ggml_backend_meta_compute_group_t compute_group = nullptr;
+    ggml_backend_meta_compute_full_graph_t compute_full_graph = nullptr;
     ggml_backend_comm_allreduce_ready_t comm_allreduce_ready = nullptr;
+    std::vector<ggml_cgraph *> fg0, fg1;
 
     ggml_backend_meta_context(ggml_backend_dev_t meta_dev, const char * params) {
         const size_t n_devs = ggml_backend_meta_dev_n_devs(meta_dev);
@@ -2205,6 +2207,9 @@ struct ggml_backend_meta_context {
             compute_group = (ggml_backend_meta_compute_group_t) ggml_backend_reg_get_proc_address(
                 ggml_backend_dev_backend_reg(ggml_backend_get_device(simple_backends[0])),
                 "ggml_backend_meta_compute_group");
+            compute_full_graph = (ggml_backend_meta_compute_full_graph_t) ggml_backend_reg_get_proc_address(
+                ggml_backend_dev_backend_reg(ggml_backend_get_device(simple_backends[0])),
+                "ggml_backend_meta_compute_full_graph");
             if (compute_group) {
                 comm_allreduce_ready = (ggml_backend_comm_allreduce_ready_t) ggml_backend_reg_get_proc_address(
                     ggml_backend_dev_backend_reg(ggml_backend_get_device(simple_backends[0])),
@@ -2823,6 +2828,20 @@ static enum ggml_status ggml_backend_meta_graph_compute(ggml_backend_t backend, 
         return GGML_STATUS_SUCCESS;
     };
 
+
+    if (backend_ctx->compute_full_graph && n_backends == 2 && backend_ctx->n_subgraphs > 0) {
+        backend_ctx->fg0.resize(backend_ctx->n_subgraphs);
+        backend_ctx->fg1.resize(backend_ctx->n_subgraphs);
+        for (size_t i = 0; i < backend_ctx->n_subgraphs; ++i) {
+            backend_ctx->fg0[i] = backend_ctx->backend_configs[0].cgraphs[i].cgraph_main;
+            backend_ctx->fg1[i] = backend_ctx->backend_configs[1].cgraphs[i].cgraph_main;
+        }
+        const auto fg_st = backend_ctx->compute_full_graph(
+            backend_ctx->comm_ctx, cgraph, backend_ctx->fg0.data(), backend_ctx->fg1.data(),
+            backend_ctx->n_subgraphs, cgraph->uid);
+        if (fg_st == GGML_STATUS_SUCCESS) return GGML_STATUS_SUCCESS;
+        if (fg_st != GGML_STATUS_ABORTED) return fg_st;
+    }
 
     for (size_t i = 0; i < backend_ctx->n_subgraphs; i++) {
         if (backend_ctx->compute_group) {
