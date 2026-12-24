@@ -230,7 +230,8 @@ struct TPGroupExecutor {
     bool pending[2]={};
     kunlun::M1DecodeWorkspace m1[2];
     kunlun::TPV7Prefill pp[2];
-    const bool v7pp = std::getenv("KUNLUN_TP_PP") && !std::strcmp(std::getenv("KUNLUN_TP_PP"),"1");
+    const char *pp_env = std::getenv("KUNLUN_TP_PP");
+    const bool v7pp = !pp_env || std::strcmp(pp_env, "0") != 0;
     const void * m1_q8_data[2] = {};
     int m1_q8_n[2] = {};
     ggml_tensor * m1_deferred_partial[2] = {};
@@ -317,7 +318,10 @@ bool tp_m1_sum_input(const ggml_tensor * t, int64_t shard_k, const char * suffix
     return name_length >= suffix_length && std::strcmp(w->name+name_length-suffix_length,suffix) == 0;
 }
 
-static bool tp_v7_opt(const char *name) { const char *v=std::getenv(name); return v && std::strcmp(v,"1")==0; }
+static bool tp_v7_opt(const char *name) {
+    const char *v = std::getenv(name);
+    return !v || std::strcmp(v, "0") != 0;
+}
 bool tp_sum_flag(const char * name) {
     const char * flag=kunlun_default_on(name);
     return flag && std::strcmp(flag,"1")==0;

@@ -21,11 +21,11 @@ These defaults supersede historical opt-in/default-OFF descriptions in dated rep
 
 The seven Q4 acceleration flags now default to ON; see ggml/src/ggml-kunlun/RUNTIME_DEFAULTS.md for scope and rollback.
 
-## Two-PD TP fast path (0.7.23)
+## Two-PD TP fast path (0.7.24)
 
-The single-PD defaults above do not enable the validated 2PD Tensor Split fast
-path. Set `KUNLUN_TP_DUPLEX=1`, `KUNLUN_TP_LOOKAHEAD=1`, `KUNLUN_TP_FA=1`,
-`KUNLUN_TP_RMS=1`, `KUNLUN_TP_W60=1`, `KUNLUN_TP_PP=1`, and
-`KUNLUN_TP_HYBRID=1` together with `-dev KUNLUN0/KUNLUN1 -sm tensor`. Without
-these flags, 2PD M=1 generation hung during validation (PD0/PD1 kernel
-timeouts). See `docs/backend/kunlun-pp1pd-1500-tp-v7-review.ja.md`.
+The 2PD Tensor Split V7 fast path is enabled by default. When unset,
+`KUNLUN_TP_DUPLEX`, `KUNLUN_TP_LOOKAHEAD`, `KUNLUN_TP_FA`, `KUNLUN_TP_RMS`,
+`KUNLUN_TP_W60`, `KUNLUN_TP_PP`, and `KUNLUN_TP_HYBRID` are treated as 1; an
+explicit `0` disables each path. Use `-dev KUNLUN0/KUNLUN1 -sm tensor` as
+before. The unset-flag 2PD M=1 generation hang from 0.7.23 is fixed by these
+defaults. See `docs/backend/kunlun-pp1pd-1500-tp-v7-review.ja.md`.
