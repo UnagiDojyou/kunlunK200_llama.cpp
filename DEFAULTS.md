@@ -20,3 +20,12 @@ SwiGLU, common-Q4 activation quantization and SDNN Q6 can change numerical outpu
 These defaults supersede historical opt-in/default-OFF descriptions in dated reports. See the source and latest configuration table for current behavior.
 
 The seven Q4 acceleration flags now default to ON; see ggml/src/ggml-kunlun/RUNTIME_DEFAULTS.md for scope and rollback.
+
+## Two-PD TP fast path (0.7.23)
+
+The single-PD defaults above do not enable the validated 2PD Tensor Split fast
+path. Set `KUNLUN_TP_DUPLEX=1`, `KUNLUN_TP_LOOKAHEAD=1`, `KUNLUN_TP_FA=1`,
+`KUNLUN_TP_RMS=1`, `KUNLUN_TP_W60=1`, `KUNLUN_TP_PP=1`, and
+`KUNLUN_TP_HYBRID=1` together with `-dev KUNLUN0/KUNLUN1 -sm tensor`. Without
+these flags, 2PD M=1 generation hung during validation (PD0/PD1 kernel
+timeouts). See `docs/backend/kunlun-pp1pd-1500-tp-v7-review.ja.md`.
