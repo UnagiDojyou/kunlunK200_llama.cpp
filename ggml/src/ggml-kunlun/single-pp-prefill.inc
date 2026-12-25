@@ -37,13 +37,10 @@ struct SinglePPGraphPlan {
     float final_eps = 0.0f;
 };
 
-static bool single_pp_enabled() {
-    const char * s = std::getenv("KUNLUN_PP_FAST");
-    return !s || std::strcmp(s, "0") != 0;
-}
+static bool single_pp_enabled() { return current().backend.fast_pp; }
 
 static bool single_pp_debug() {
-    const char * s = std::getenv("KUNLUN_PP_DEBUG");
+    const char * s = kunlun::execution_option("KUNLUN_PP_DEBUG");
     return s && std::strcmp(s, "0") != 0;
 }
 

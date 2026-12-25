@@ -1,3 +1,4 @@
+#include <kunlun/k200.h>
 #include "llama.h"
 #include "ggml-backend.h"
 #include <algorithm>
@@ -172,4 +173,6 @@ static int smoke_run(int argc,char **argv) {
     }
     llama_batch_ext_free(batch);llama_free(ctx);llama_model_free(model);llama_backend_free();return 0;
 }
-int main(int argc,char **argv){return smoke_run(argc,argv);}
+int main(int argc,char **argv){
+    kunlun::OptionScope sweep([](const char * key) -> const char * { return std::getenv(key); });
+return smoke_run(argc,argv);}

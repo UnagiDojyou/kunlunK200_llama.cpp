@@ -2,7 +2,7 @@
 // The tensor object + graph/group generation owns identity; data addresses only
 // validate the footprint and detect writes. No lease survives graph_compute.
 bool activation_share_enabled() {
-    const char * s=std::getenv("GGML_KUNLUN_Q4_ACT_SHARE");
+    const char * s=kunlun::execution_option("GGML_KUNLUN_Q4_ACT_SHARE");
     return common_enabled() && (!s || !std::strcmp(s,"1"));
 }
 bool activation_candidate(backend_context * c, const ggml_tensor * t) {

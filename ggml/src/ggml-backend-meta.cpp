@@ -1,3 +1,4 @@
+#include "ggml-kunlun.h"
 #include "ggml.h"
 #include "ggml-impl.h"
 #include "ggml-backend.h"
@@ -1814,7 +1815,7 @@ static ggml_backend_buffer_t ggml_backend_meta_buffer_type_alloc_buffer(ggml_bac
         GGML_ASSERT(bufs.back() != nullptr);
         const size_t child_size = ggml_backend_buffer_get_size(bufs.back());
         max_size = std::max(max_size, child_size);
-        const char * timing = getenv("GGML_KUNLUN_GRAPH_TIMING");
+        const char * timing = ggml_kunlun_option("GGML_KUNLUN_GRAPH_TIMING");
         if (timing && std::strcmp(timing, "1") == 0) {
             GGML_LOG_INFO("META_BUFFER_ALLOC child=%zu bytes=%zu\n", i, child_size);
         }
@@ -1873,7 +1874,14 @@ static ggml_backend_buffer_t ggml_backend_meta_buffer_type_alloc_buffer_n(ggml_b
                 t->buffer = meta_buf_ctx->bufs[i].get();
             }
         }
-        GGML_ASSERT(meta_buf_ctx->bufs[i]);
+        if (!meta_buf_ctx->bufs[i]) {
+            for (int j = 0; j < n_tensors; ++j) {
+                tensors[j]->buffer = nullptr;
+                tensors[j]->data = nullptr;
+            }
+            ggml_backend_buffer_free(meta_buf);
+            return nullptr;
+        }
         meta_buf->size = std::max(meta_buf->size, ggml_backend_buffer_get_size(meta_buf_ctx->bufs[i].get()));
     }
     return meta_buf;
@@ -1924,8 +1932,8 @@ struct ggml_backend_meta_probe_scope {
 static thread_local ggml_backend_meta_probe_scope * meta_probe_scope = nullptr;
 
 ggml_backend_meta_probe_scope * ggml_backend_meta_probe_begin(const ggml_backend_t * backends, size_t count) {
-    const char * reuse = getenv("GGML_KUNLUN_TP_GRAPH_PROBE_CACHE");
-    const char * timing = getenv("GGML_KUNLUN_GRAPH_TIMING");
+    const char * reuse = ggml_kunlun_option("GGML_KUNLUN_TP_GRAPH_PROBE_CACHE");
+    const char * timing = ggml_kunlun_option("GGML_KUNLUN_GRAPH_TIMING");
     const bool kunlun = !reuse && std::any_of(backends, backends + count, [](ggml_backend_t b) {
         if (!ggml_backend_is_meta(b)) {
             return false;
@@ -1985,7 +1993,7 @@ static bool ggml_backend_meta_child_probe_impl(ggml_backend_dev_t dev, const ggm
     }
 
     // Only host metadata is allocated. No buffer init hook or SDK call is made.
-    const char * flag=std::getenv("GGML_KUNLUN_TP_ATTENTION");
+    const char * flag=ggml_kunlun_option("GGML_KUNLUN_TP_ATTENTION");
     const bool attention=!flag || !std::strcmp(flag,"1");
     const size_t limit=attention?4096:256;
     auto * scope = meta_probe_scope;
@@ -2355,7 +2363,7 @@ static enum ggml_status ggml_backend_meta_graph_compute(ggml_backend_t backend, 
 
     // If the previous cgraph had a defined UID it can be used to skip rebuilding the subgraphs per simple backend.
     const bool needs_rebuild = (cgraph->uid == 0) || (cgraph->uid != backend_ctx->uid);
-    const char * timing = needs_rebuild ? getenv("GGML_KUNLUN_GRAPH_TIMING") : nullptr;
+    const char * timing = needs_rebuild ? ggml_kunlun_option("GGML_KUNLUN_GRAPH_TIMING") : nullptr;
     const bool trace_rebuild = timing && std::strcmp(timing, "1") == 0;
     const int64_t rebuild_start = trace_rebuild ? ggml_time_us() : 0;
 

@@ -1,0 +1,288 @@
+name,audit_scope,scopes,step0,step1a
+GGML_KUNLUN_ATTENTION,runtime,production test/tool,"llama/ggml/src/ggml-kunlun/attention.inc:5,81 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1144,1145","llama/examples/kunlun/test-config.cpp:36 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:42,43,1257,1258"
+GGML_KUNLUN_BASELINE,runtime,production,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:487,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:599
+GGML_KUNLUN_COMMON_Q4,runtime,production test/tool,"llama/examples/kunlun/gemv-bench.cpp:81 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:47,1149","llama/examples/kunlun/gemv-bench.cpp:81 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:100,1262"
+GGML_KUNLUN_CONTEXT_TRACE,additional,core,llama/src/llama-context.cpp:1650,llama/src/llama-context.cpp:1651
+GGML_KUNLUN_CPU_KV,test,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:99 | llama/examples/kunlun/kv-max-bench.cpp:99 | llama/examples/kunlun/llm-smoke.cpp:101 | llama/examples/kunlun/quality-eval.cpp:102,llama/examples/kunlun/flash-decoding-bench.cpp:100 | llama/examples/kunlun/kv-max-bench.cpp:100 | llama/examples/kunlun/llm-smoke.cpp:101 | llama/examples/kunlun/quality-eval.cpp:102
+GGML_KUNLUN_DIAGNOSTICS,runtime,core production,"llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:74,946,954,963,1162 | llama/src/llama-graph.cpp:2601",library/src/k200.cpp:52 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:79 | llama/src/llama-graph.cpp:2602
+GGML_KUNLUN_FLASH,runtime,production test/tool,llama/ggml/src/ggml-kunlun/attention.inc:28,llama/examples/kunlun/test-config.cpp:37 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:45
+GGML_KUNLUN_GET_ROWS,runtime,core production test/tool,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:895 | llama/src/llama-model.cpp:1724,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1004 | llama/src/llama-model.cpp:1746
+GGML_KUNLUN_GET_ROWS_F32,runtime,production test/tool,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:868,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:977
+GGML_KUNLUN_GRAPH_TIMING,runtime,core,"llama/ggml/src/ggml-backend-meta.cpp:1817,1928,2358 | llama/ggml/src/ggml-backend.cpp:2131 | llama/src/llama-context.cpp:1526","llama/ggml/src/ggml-backend-meta.cpp:1818,1936,2366 | llama/ggml/src/ggml-backend.cpp:2133 | llama/src/llama-context.cpp:1527"
+GGML_KUNLUN_NATIVE_Q4,runtime,production test/tool,"llama/examples/kunlun/gemv-bench.cpp:96 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:73,183,1193","llama/examples/kunlun/gemv-bench.cpp:96 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:126,296,1306"
+GGML_KUNLUN_PRUNE_INACTIVE_MIXED,runtime,core production test/tool,"llama/examples/kunlun/prune-mixed-test.cpp:20,24 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1171 | llama/src/llama-graph.cpp:73","llama/examples/kunlun/prune-mixed-test.cpp:23,27 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1284 | llama/src/llama-graph.cpp:74"
+GGML_KUNLUN_Q4_ACT_SHARE,runtime,production test/tool,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1157 | llama/ggml/src/ggml-kunlun/q4-activation-share.inc:5,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1270 | llama/ggml/src/ggml-kunlun/q4-activation-share.inc:5
+GGML_KUNLUN_Q4_GATE_UP_PAIR,runtime,production test/tool,"library/src/q4-pair.inc:19 | llama/ggml/src/ggml-kunlun/q4-gate-up-pair.inc:2 | llama/tools/llama-bench/llama-bench.cpp:2381,2452","library/src/q4-pair.inc:19 | llama/ggml/src/ggml-kunlun/q4-gate-up-pair.inc:2 | llama/tools/llama-bench/llama-bench.cpp:2388,2392,2470"
+GGML_KUNLUN_Q4_GATE_UP_PAIR_STATS,runtime,production,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:128,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:241
+GGML_KUNLUN_REQUANT_I8,runtime,production test/tool,llama/examples/kunlun/gemv-bench.cpp:94 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:190,llama/examples/kunlun/gemv-bench.cpp:94 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:303
+GGML_KUNLUN_ROPE,runtime,production test/tool,llama/ggml/src/ggml-kunlun/attention.inc:8 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1144,"llama/examples/kunlun/test-config.cpp:37 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:46,1257"
+GGML_KUNLUN_ROW_CHUNKS,runtime,production,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:420,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:51
+GGML_KUNLUN_ROW_COPY,runtime,production,"llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:427,605","llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:539,717"
+GGML_KUNLUN_ROW_DISPATCH,runtime,production,"library/src/q4-common.inc:1120,1273","library/src/q4-common.inc:1096,1249"
+GGML_KUNLUN_ROW_GLU,runtime,production,llama/ggml/src/ggml-kunlun/q4-gate-up-pair.inc:57,llama/ggml/src/ggml-kunlun/q4-gate-up-pair.inc:57
+GGML_KUNLUN_ROW_NORM,runtime,production,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:931,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1040
+GGML_KUNLUN_ROW_OVERLAP,runtime,production,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:423,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:52
+GGML_KUNLUN_ROW_PAIR,runtime,production,library/src/q4-pair.inc:15 | llama/ggml/src/ggml-kunlun/q4-gate-up-pair.inc:9,library/src/q4-pair.inc:15 | llama/ggml/src/ggml-kunlun/q4-gate-up-pair.inc:9
+GGML_KUNLUN_ROW_PARALLEL,runtime,production,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:529,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:641
+GGML_KUNLUN_ROW_PIPELINE,runtime,production test/tool,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:413,llama/examples/kunlun/test-config.cpp:38 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:50
+GGML_KUNLUN_ROW_SPLIT,runtime,production,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1118,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1228
+GGML_KUNLUN_ROW_TRANSFER,runtime,production,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:600,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:712
+GGML_KUNLUN_SET_ROWS,runtime,production,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:831 | llama/ggml/src/ggml-kunlun/tp-executor.inc:618,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:940 | llama/ggml/src/ggml-kunlun/tp-executor.inc:612
+GGML_KUNLUN_SWIGLU,runtime,production test/tool,"llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:687,702,1146,1171","llama/examples/kunlun/test-config.cpp:36 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:47,48,1259,1284"
+GGML_KUNLUN_SWIGLU_ABSMAX,runtime,production,llama/ggml/src/ggml-kunlun/q4-gate-up-pair.inc:58,llama/ggml/src/ggml-kunlun/q4-gate-up-pair.inc:58
+GGML_KUNLUN_TEACHER_TOKENS,test,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:108 | llama/examples/kunlun/kv-max-bench.cpp:108 | llama/examples/kunlun/llm-smoke.cpp:110,llama/examples/kunlun/flash-decoding-bench.cpp:109 | llama/examples/kunlun/kv-max-bench.cpp:109 | llama/examples/kunlun/llm-smoke.cpp:110
+GGML_KUNLUN_TENSOR_PARALLEL,runtime,core production test/tool,"llama/ggml/src/ggml-kunlun/test-tp.cpp:157 | llama/ggml/src/ggml-kunlun/tp-executor.inc:3 | llama/src/llama.cpp:169,170","llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:53,75 | llama/ggml/src/ggml-kunlun/test-tp.cpp:157 | llama/src/llama.cpp:170,171"
+GGML_KUNLUN_TEST_CHUNKS,test,test/tool,llama/examples/kunlun/gemv-bench.cpp:63,llama/examples/kunlun/gemv-bench.cpp:63
+GGML_KUNLUN_TEST_CLEAR,test,test/tool,llama/examples/kunlun/gemv-bench.cpp:56,llama/examples/kunlun/gemv-bench.cpp:56
+GGML_KUNLUN_TEST_SPLIT_FRACTION,test,test/tool,llama/examples/kunlun/gemv-bench.cpp:32,llama/examples/kunlun/gemv-bench.cpp:32
+GGML_KUNLUN_TP_ATTENTION,runtime,core production test/tool,"library/src/q4-common.inc:1694 | library/src/q4-tp.inc:135 | llama/ggml/src/ggml-backend-meta.cpp:1988 | llama/ggml/src/ggml-kunlun/tp-attention.inc:2 | llama/ggml/src/ggml-kunlun/tp-q4.inc:19 | llama/src/llama.cpp:169,170","library/src/q4-common.inc:1670 | library/src/q4-tp.inc:135 | llama/ggml/src/ggml-backend-meta.cpp:1996 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:55,78 | llama/ggml/src/ggml-kunlun/tp-attention.inc:2 | llama/ggml/src/ggml-kunlun/tp-q4.inc:19 | llama/src/llama.cpp:170,171"
+GGML_KUNLUN_TP_DECODE_BUILD_PROBE_BATCH,additional,core,llama/src/llama-context.cpp:1566,llama/src/llama-context.cpp:1567
+GGML_KUNLUN_TP_DOWN_DIRECT_M1,runtime,production,library/src/q4-tp.inc:150,library/src/q4-tp.inc:150
+GGML_KUNLUN_TP_DOWN_SUM_ADD,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:420,llama/ggml/src/ggml-kunlun/tp-executor.inc:414
+GGML_KUNLUN_TP_DOWN_SUM_COPY,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:360,llama/ggml/src/ggml-kunlun/tp-executor.inc:354
+GGML_KUNLUN_TP_ELEMENTWISE,runtime,production,"llama/ggml/src/ggml-kunlun/tp-executor.inc:512,547,927","llama/ggml/src/ggml-kunlun/tp-executor.inc:506,541,922"
+GGML_KUNLUN_TP_EW_CHAIN,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:925,llama/ggml/src/ggml-kunlun/tp-executor.inc:920
+GGML_KUNLUN_TP_EW_INPLACE,runtime,production,"llama/ggml/src/ggml-kunlun/tp-executor.inc:551,926","llama/ggml/src/ggml-kunlun/tp-executor.inc:545,921"
+GGML_KUNLUN_TP_EW_RMS_QUEUE,runtime,production,"llama/ggml/src/ggml-kunlun/tp-executor.inc:551,926","llama/ggml/src/ggml-kunlun/tp-executor.inc:545,921"
+GGML_KUNLUN_TP_FAST,runtime,production,"library/src/q4-common.inc:1115,1274","library/src/q4-common.inc:1091,1250"
+GGML_KUNLUN_TP_FA_GLOBAL_MAX,runtime,production test/tool,llama/ggml/src/ggml-kunlun/test-layer.cpp:179 | llama/ggml/src/ggml-kunlun/tp-attention.inc:62,llama/ggml/src/ggml-kunlun/test-layer.cpp:179 | llama/ggml/src/ggml-kunlun/tp-attention.inc:62
+GGML_KUNLUN_TP_FA_H16_KV_GROUP,runtime,production,library/src/flash.inc:60,library/src/flash.inc:60
+GGML_KUNLUN_TP_FFN,runtime,core production test/tool,"llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1236 | llama/ggml/src/ggml-kunlun/tp-q4.inc:5 | llama/src/llama.cpp:169,170","llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:54,77,1365 | llama/ggml/src/ggml-kunlun/tp-q4.inc:5 | llama/src/llama.cpp:170,171"
+GGML_KUNLUN_TP_GATE_GLU,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:921,llama/ggml/src/ggml-kunlun/tp-executor.inc:916
+GGML_KUNLUN_TP_GRAPH_PROBE_CACHE,additional,core,llama/ggml/src/ggml-backend-meta.cpp:1927 | llama/src/llama-context.cpp:1569,llama/ggml/src/ggml-backend-meta.cpp:1935 | llama/src/llama-context.cpp:1570
+GGML_KUNLUN_TP_GROUP,runtime,core production test/tool,llama/ggml/src/ggml-kunlun/tp-executor.inc:11 | llama/src/llama.cpp:176,"llama/examples/kunlun/test-config.cpp:38 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:56,76 | llama/src/llama.cpp:177"
+GGML_KUNLUN_TP_KV_MAX_OVERWRITE,runtime,production,library/src/kv-max.inc:175,library/src/kv-max.inc:175
+GGML_KUNLUN_TP_KV_MAX_PP_WRITER,runtime,production,library/src/kv-max.inc:159,library/src/kv-max.inc:159
+GGML_KUNLUN_TP_KV_MAX_ROWS,runtime,production,"library/src/kv-max.inc:155,326","library/src/kv-max.inc:155,326"
+GGML_KUNLUN_TP_KV_MAX_WRITER_REUSE,runtime,production,library/src/kv-max.inc:185,library/src/kv-max.inc:185
+GGML_KUNLUN_TP_KV_UPDATE,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:617,llama/ggml/src/ggml-kunlun/tp-executor.inc:611
+GGML_KUNLUN_TP_MAX_FUSED,runtime,production,library/src/q4-tp.inc:142,library/src/q4-tp.inc:142
+GGML_KUNLUN_TP_OUTPUT_DIAG,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:724,llama/ggml/src/ggml-kunlun/tp-executor.inc:718
+GGML_KUNLUN_TP_OUTPUT_PARALLEL,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:695,llama/ggml/src/ggml-kunlun/tp-executor.inc:689
+GGML_KUNLUN_TP_OUTPUT_PD0,additional,core,llama/src/llama-context.cpp:1625,llama/src/llama-context.cpp:1626
+GGML_KUNLUN_TP_PAIR,runtime,production,"llama/ggml/src/ggml-kunlun/tp-pair.inc:2,66","llama/ggml/src/ggml-kunlun/tp-pair.inc:2,66"
+GGML_KUNLUN_TP_PAIR_SUM_GLU,runtime,production,llama/ggml/src/ggml-kunlun/tp-pair.inc:76,llama/ggml/src/ggml-kunlun/tp-pair.inc:76
+GGML_KUNLUN_TP_PP_BUILD_PROBE_BATCH,additional,core,llama/src/llama-context.cpp:1565,llama/src/llama-context.cpp:1566
+GGML_KUNLUN_TP_PREFLIGHT_CACHE,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:843,llama/ggml/src/ggml-kunlun/tp-executor.inc:838
+GGML_KUNLUN_TP_QUANT,runtime,core production test/tool,"llama/ggml/src/ggml-kunlun/test-ffn.cpp:118,128,133 | llama/ggml/src/ggml-kunlun/tp-q4.inc:33 | llama/src/llama.cpp:177","llama/ggml/src/ggml-kunlun/test-ffn.cpp:118,128,133 | llama/ggml/src/ggml-kunlun/tp-q4.inc:33 | llama/src/llama.cpp:178"
+GGML_KUNLUN_TP_QUANT_PREP,runtime,production,library/src/q4-tp.inc:140,library/src/q4-tp.inc:140
+GGML_KUNLUN_TP_RMS,runtime,production,"llama/ggml/src/ggml-kunlun/tp-executor.inc:548,924","llama/ggml/src/ggml-kunlun/tp-executor.inc:542,919"
+GGML_KUNLUN_TP_SERIAL,runtime,production,llama/ggml/src/ggml-kunlun/tp-q4.inc:3,llama/ggml/src/ggml-kunlun/tp-q4.inc:3
+GGML_KUNLUN_TP_SUM_INPLACE,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:418,llama/ggml/src/ggml-kunlun/tp-executor.inc:412
+GGML_KUNLUN_TP_SUM_READY,runtime,production,llama/ggml/src/ggml-kunlun/tp-q4.inc:173,llama/ggml/src/ggml-kunlun/tp-q4.inc:176
+GGML_KUNLUN_TP_TRACE,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:7,llama/ggml/src/ggml-kunlun/tp-executor.inc:4
+GGML_KUNLUN_TP_WO_GEMV,runtime,production,library/src/q4-common.inc:1109,library/src/q4-common.inc:1085
+GGML_KUNLUN_TP_WO_INPUT_SHARE,runtime,production,library/src/q4-tp.inc:146,library/src/q4-tp.inc:146
+GGML_KUNLUN_TP_WO_PACK_ARGS,runtime,production,library/src/q4-tp.inc:147,library/src/q4-tp.inc:147
+GGML_KUNLUN_TP_WO_SUM_ADD,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:419,llama/ggml/src/ggml-kunlun/tp-executor.inc:413
+GGML_KUNLUN_TP_WO_SUM_COPY,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:359,llama/ggml/src/ggml-kunlun/tp-executor.inc:353
+GGML_KUNLUN_TP_WO_SUM_FAST,runtime,production,library/src/q4-common.inc:1250,library/src/q4-common.inc:1226
+GGML_KUNLUN_TP_WO_SYNC_COPY,runtime,production,library/src/q4-tp.inc:148,library/src/q4-tp.inc:148
+K200_BATCH,additional,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:98 | llama/examples/kunlun/kv-max-bench.cpp:98 | llama/examples/kunlun/llm-smoke.cpp:100,llama/examples/kunlun/flash-decoding-bench.cpp:99 | llama/examples/kunlun/kv-max-bench.cpp:99 | llama/examples/kunlun/llm-smoke.cpp:100
+K200_BENCH,test,test/tool,library/tools/verify.sh:3,library/tools/verify.sh:3
+K200_BENCH_SEQUENCE,additional,test/tool,"llama/tools/llama-bench/llama-bench.cpp:2379,2449","llama/tools/llama-bench/llama-bench.cpp:2386,2467"
+K200_BENCH_SWITCH,additional,test/tool,"llama/tools/llama-bench/llama-bench.cpp:2380,2450","llama/tools/llama-bench/llama-bench.cpp:2387,2468"
+K200_CAPTURE_GLU,test,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:64 | llama/examples/kunlun/kv-max-bench.cpp:64 | llama/examples/kunlun/llm-smoke.cpp:66,llama/examples/kunlun/flash-decoding-bench.cpp:65 | llama/examples/kunlun/kv-max-bench.cpp:65 | llama/examples/kunlun/llm-smoke.cpp:66
+K200_CAPTURE_LAYER,test,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:65 | llama/examples/kunlun/kv-max-bench.cpp:65 | llama/examples/kunlun/llm-smoke.cpp:67,llama/examples/kunlun/flash-decoding-bench.cpp:66 | llama/examples/kunlun/kv-max-bench.cpp:66 | llama/examples/kunlun/llm-smoke.cpp:67
+K200_CHECK_KV_MUTATIONS,test,test/tool,llama/examples/kunlun/llm-smoke.cpp:241,llama/examples/kunlun/llm-smoke.cpp:241
+K200_CHECK_KV_SHIFT,test,test/tool,llama/examples/kunlun/llm-smoke.cpp:251,llama/examples/kunlun/llm-smoke.cpp:251
+K200_CHECK_STATE,test,test/tool,llama/examples/kunlun/llm-smoke.cpp:179,llama/examples/kunlun/llm-smoke.cpp:179
+K200_CTX,additional,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:98 | llama/examples/kunlun/kv-max-bench.cpp:98 | llama/examples/kunlun/llm-smoke.cpp:100,llama/examples/kunlun/flash-decoding-bench.cpp:99 | llama/examples/kunlun/kv-max-bench.cpp:99 | llama/examples/kunlun/llm-smoke.cpp:100
+K200_DRIVER_SRC,additional,test/tool,library/setup/install.sh:160,library/setup/install.sh:160
+K200_ENABLE_PROFILE,test,test/tool,"llama/tools/kunlun-mac-dma/audit-stage.cpp:20,138 | llama/tools/kunlun-profiling/audit.cpp:18,117","llama/tools/kunlun-mac-dma/audit-stage.cpp:20,138 | llama/tools/kunlun-profiling/audit.cpp:18,117"
+K200_FD_MODES,test,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:145,llama/examples/kunlun/flash-decoding-bench.cpp:146
+K200_FLASH,test,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:100 | llama/examples/kunlun/kv-max-bench.cpp:100 | llama/examples/kunlun/llm-smoke.cpp:102 | llama/examples/kunlun/quality-eval.cpp:102,llama/examples/kunlun/flash-decoding-bench.cpp:101 | llama/examples/kunlun/kv-max-bench.cpp:101 | llama/examples/kunlun/llm-smoke.cpp:102 | llama/examples/kunlun/quality-eval.cpp:102
+K200_GUARD,test,test/tool,library/tools/verify.sh:4 | llama/examples/kunlun/verify.sh:6,library/tools/verify.sh:4 | llama/examples/kunlun/verify.sh:6
+K200_IGNORE_EOS,test,test/tool,llama/examples/kunlun/llm-smoke.cpp:210,llama/examples/kunlun/llm-smoke.cpp:210
+K200_INPUT_IDS,test,test/tool,"llama/examples/kunlun/flash-decoding-bench.cpp:119 | llama/examples/kunlun/kv-max-bench.cpp:119 | llama/examples/kunlun/llm-smoke.cpp:121,133","llama/examples/kunlun/flash-decoding-bench.cpp:120 | llama/examples/kunlun/kv-max-bench.cpp:120 | llama/examples/kunlun/llm-smoke.cpp:121,133"
+K200_KV_MAX_MODES,test,test/tool,llama/examples/kunlun/kv-max-bench.cpp:145,llama/examples/kunlun/kv-max-bench.cpp:146
+K200_MODEL_RELOADS,additional,test/tool,llama/examples/kunlun/llm-smoke.cpp:269,llama/examples/kunlun/llm-smoke.cpp:297
+K200_NO_DUMP,test,test/tool,llama/examples/kunlun/llm-smoke.cpp:196,llama/examples/kunlun/llm-smoke.cpp:196
+K200_PAIR_PROBE_DIR,test,test/tool,library/bench/gate-up-pair-bench.cpp:36,library/bench/gate-up-pair-bench.cpp:36
+K200_PP_LENGTHS,test,test/tool,"llama/examples/kunlun/flash-decoding-bench.cpp:141 | llama/examples/kunlun/kv-max-bench.cpp:141 | llama/examples/kunlun/llm-smoke.cpp:121,152","llama/examples/kunlun/flash-decoding-bench.cpp:142 | llama/examples/kunlun/kv-max-bench.cpp:142 | llama/examples/kunlun/llm-smoke.cpp:121,152"
+K200_PROFILE_PHASE,runtime,production test/tool,"library/src/flash.inc:145 | llama/examples/kunlun/flash-decoding-bench.cpp:59 | llama/examples/kunlun/kv-max-bench.cpp:59 | llama/examples/kunlun/llm-smoke.cpp:61 | llama/ggml/src/ggml-kunlun/attention.inc:110 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:455,557,583,679,737 | llama/ggml/src/ggml-kunlun/q4-activation-share.inc:103 | llama/ggml/src/ggml-kunlun/q4-gate-up-pair.inc:89 | llama/tools/kunlun-mac-dma/audit-stage.cpp:20,138 | llama/tools/kunlun-profiling/audit.cpp:18,117 | llama/tools/kunlun-profiling/head-audit.cpp:18 | llama/tools/kunlun-profiling/node-audit.cpp:18","library/src/flash.inc:145 | llama/examples/kunlun/flash-decoding-bench.cpp:60 | llama/examples/kunlun/kv-max-bench.cpp:60 | llama/examples/kunlun/llm-smoke.cpp:61 | llama/ggml/src/ggml-kunlun/attention.inc:115 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:567,669,695,791,846 | llama/ggml/src/ggml-kunlun/q4-activation-share.inc:103 | llama/ggml/src/ggml-kunlun/q4-gate-up-pair.inc:89 | llama/tools/kunlun-mac-dma/audit-stage.cpp:20,138 | llama/tools/kunlun-profiling/audit.cpp:18,117 | llama/tools/kunlun-profiling/head-audit.cpp:18 | llama/tools/kunlun-profiling/node-audit.cpp:18"
+K200_PROMPT_FILE,test,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:116 | llama/examples/kunlun/kv-max-bench.cpp:116 | llama/examples/kunlun/llm-smoke.cpp:130,llama/examples/kunlun/flash-decoding-bench.cpp:117 | llama/examples/kunlun/kv-max-bench.cpp:117 | llama/examples/kunlun/llm-smoke.cpp:130
+K200_QUALITY_BATCH,test,test/tool,llama/examples/kunlun/quality-eval.cpp:95,llama/examples/kunlun/quality-eval.cpp:95
+K200_QUALITY_CONTEXT,additional,test/tool,llama/examples/kunlun/quality-eval.cpp:101,llama/examples/kunlun/quality-eval.cpp:101
+K200_QUALITY_DOCS,test,test/tool,llama/examples/kunlun/quality-eval.cpp:108,llama/examples/kunlun/quality-eval.cpp:108
+K200_QUALITY_SAMPLE_STRIDE,additional,test/tool,llama/examples/kunlun/quality-eval.cpp:100,llama/examples/kunlun/quality-eval.cpp:100
+K200_QUALITY_UBATCH,additional,test/tool,llama/examples/kunlun/quality-eval.cpp:101,llama/examples/kunlun/quality-eval.cpp:101
+K200_REPEATS,additional,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:147 | llama/examples/kunlun/kv-max-bench.cpp:147 | llama/examples/kunlun/llm-smoke.cpp:149,llama/examples/kunlun/flash-decoding-bench.cpp:148 | llama/examples/kunlun/kv-max-bench.cpp:148 | llama/examples/kunlun/llm-smoke.cpp:149
+K200_ROW_MAIN_ONLY,test,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:88 | llama/examples/kunlun/kv-max-bench.cpp:88 | llama/examples/kunlun/llm-smoke.cpp:90,llama/examples/kunlun/flash-decoding-bench.cpp:89 | llama/examples/kunlun/kv-max-bench.cpp:89 | llama/examples/kunlun/llm-smoke.cpp:90
+K200_SERIAL_KERNELS,test,test/tool,llama/tools/kunlun-mac-dma/audit-stage.cpp:175 | llama/tools/kunlun-profiling/audit.cpp:152,llama/tools/kunlun-mac-dma/audit-stage.cpp:175 | llama/tools/kunlun-profiling/audit.cpp:152
+K200_TASK_MANIFEST,test,test/tool,"llama/examples/kunlun/llm-smoke.cpp:119,122","llama/examples/kunlun/llm-smoke.cpp:119,122"
+K200_TEACHER_DIR,test,test/tool,"llama/examples/kunlun/flash-decoding-bench.cpp:126 | llama/examples/kunlun/kv-max-bench.cpp:126 | llama/examples/kunlun/llm-smoke.cpp:140,160","llama/examples/kunlun/flash-decoding-bench.cpp:127 | llama/examples/kunlun/kv-max-bench.cpp:127 | llama/examples/kunlun/llm-smoke.cpp:140,160"
+K200_TEACHER_FILE,test,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:107 | llama/examples/kunlun/kv-max-bench.cpp:107 | llama/examples/kunlun/llm-smoke.cpp:109,llama/examples/kunlun/flash-decoding-bench.cpp:108 | llama/examples/kunlun/kv-max-bench.cpp:108 | llama/examples/kunlun/llm-smoke.cpp:109
+K200_TRACE_LAYOUT,test,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:43 | llama/examples/kunlun/kv-max-bench.cpp:43 | llama/examples/kunlun/llm-smoke.cpp:45,llama/examples/kunlun/flash-decoding-bench.cpp:44 | llama/examples/kunlun/kv-max-bench.cpp:44 | llama/examples/kunlun/llm-smoke.cpp:45
+K200_TRACE_OPS,test,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:102 | llama/examples/kunlun/kv-max-bench.cpp:102 | llama/examples/kunlun/llm-smoke.cpp:104,llama/examples/kunlun/flash-decoding-bench.cpp:103 | llama/examples/kunlun/kv-max-bench.cpp:103 | llama/examples/kunlun/llm-smoke.cpp:104
+K200_TRACE_PATH,test,test/tool,llama/tools/kunlun-mac-dma/audit-stage.cpp:146 | llama/tools/kunlun-profiling/audit.cpp:125 | llama/tools/kunlun-profiling/head-audit.cpp:23 | llama/tools/kunlun-profiling/node-audit.cpp:23,llama/tools/kunlun-mac-dma/audit-stage.cpp:146 | llama/tools/kunlun-profiling/audit.cpp:125 | llama/tools/kunlun-profiling/head-audit.cpp:23 | llama/tools/kunlun-profiling/node-audit.cpp:23
+K200_UBATCH,additional,test/tool,llama/examples/kunlun/flash-decoding-bench.cpp:98 | llama/examples/kunlun/kv-max-bench.cpp:98 | llama/examples/kunlun/llm-smoke.cpp:100,llama/examples/kunlun/flash-decoding-bench.cpp:99 | llama/examples/kunlun/kv-max-bench.cpp:99 | llama/examples/kunlun/llm-smoke.cpp:100
+K200_WARMUP,test,test/tool,llama/examples/kunlun/llm-smoke.cpp:149,llama/examples/kunlun/llm-smoke.cpp:149
+K200_WORKSPACE,additional,test/tool,llama/tools/llama-bench/kunlun_guarded_runner.py:69,llama/tools/llama-bench/kunlun_guarded_runner.py:69
+KUNLUN_1PD_M1_DEBUG,runtime,production,llama/ggml/src/ggml-kunlun/single-m1-decode.inc:56,llama/ggml/src/ggml-kunlun/single-m1-decode.inc:53
+KUNLUN_1PD_PROFILE,runtime,production,library/src/m1-decode.inc:1550,library/src/m1-decode.inc:1555
+KUNLUN_ALIAS_COPY,runtime,production,library/src/k200.cpp:360,library/src/k200.cpp:442
+KUNLUN_ATTENTION_MATMUL,runtime,production,library/src/attention.inc:145,library/src/attention.inc:145
+KUNLUN_ATTENTION_PACK,runtime,production,library/src/attention.inc:52,library/src/attention.inc:52
+KUNLUN_ATTENTION_PREP,runtime,production test/tool,library/src/attention.inc:156,library/src/attention.inc:156
+KUNLUN_ATTENTION_PREP_PIPELINE,runtime,production,library/src/attention.inc:161,library/src/attention.inc:161
+KUNLUN_ATTENTION_PREP_TRACE,runtime,production,"library/src/attention.inc:88,150","library/src/attention.inc:88,150"
+KUNLUN_ATTENTION_PREP_VERIFY,runtime,production,library/src/attention.inc:185,library/src/attention.inc:185
+KUNLUN_ATTENTION_SOFTMAX,runtime,production test/tool,library/src/attention.inc:244,library/src/attention.inc:244
+KUNLUN_ATTENTION_TIMING,runtime,production,library/src/attention.inc:142,library/src/attention.inc:142
+KUNLUN_ATTN_TEST_DEBUG,test,test/tool,library/bench/attention-bench.cpp:54,library/bench/attention-bench.cpp:54
+KUNLUN_ATTN_TEST_HALF,test,test/tool,library/bench/attention-bench.cpp:33,library/bench/attention-bench.cpp:33
+KUNLUN_ATTN_TEST_NEOX,test,test/tool,library/bench/attention-bench.cpp:79,library/bench/attention-bench.cpp:79
+KUNLUN_ATTN_TEST_PATTERN,test,test/tool,library/bench/attention-bench.cpp:40,library/bench/attention-bench.cpp:40
+KUNLUN_BROADCAST_VECTOR,runtime,production test/tool,library/src/k200.cpp:342,library/src/k200.cpp:424
+KUNLUN_FAST_KV_CAST,runtime,production,library/src/kv-max.inc:107,library/src/kv-max.inc:107
+KUNLUN_FLASH_BENCH_MUTATE,test,test/tool,library/bench/flash-bench.cpp:79 | library/bench/flash-decode-bench.cpp:82 | library/bench/flash-kq-api-bench.cpp:77 | library/bench/flash-online-api-bench.cpp:77 | library/bench/flash-pipeline-bench.cpp:82 | library/bench/kv-max-contract.cpp:87,library/bench/flash-bench.cpp:79 | library/bench/flash-decode-bench.cpp:84 | library/bench/flash-kq-api-bench.cpp:79 | library/bench/flash-online-api-bench.cpp:79 | library/bench/flash-pipeline-bench.cpp:84 | library/bench/kv-max-contract.cpp:89
+KUNLUN_FLASH_BENCH_SAMPLE,test,test/tool,library/bench/flash-bench.cpp:66 | library/bench/flash-decode-bench.cpp:69 | library/bench/flash-kq-api-bench.cpp:64 | library/bench/flash-online-api-bench.cpp:64 | library/bench/flash-pipeline-bench.cpp:69 | library/bench/kv-max-contract.cpp:74,library/bench/flash-bench.cpp:66 | library/bench/flash-decode-bench.cpp:71 | library/bench/flash-kq-api-bench.cpp:66 | library/bench/flash-online-api-bench.cpp:66 | library/bench/flash-pipeline-bench.cpp:71 | library/bench/kv-max-contract.cpp:76
+KUNLUN_FLASH_BLOCK,runtime,production,library/src/flash.inc:90,library/src/flash.inc:90
+KUNLUN_FLASH_DECODE_BENCH_RESERVE_L3_MB,test,test/tool,library/bench/flash-decode-bench.cpp:35 | library/bench/flash-kv-dma-api.cpp:35 | library/bench/flash-kv-dma-compat.cpp:36 | library/bench/flash-kv-dma-final-api.cpp:35 | library/bench/flash-pipeline-bench.cpp:35 | library/bench/flash-pipeline-perf.cpp:35 | library/bench/flash-pipeline-race.cpp:35 | library/bench/kv-max-contract.cpp:36,library/bench/flash-decode-bench.cpp:37 | library/bench/flash-kv-dma-api.cpp:37 | library/bench/flash-kv-dma-compat.cpp:38 | library/bench/flash-kv-dma-final-api.cpp:37 | library/bench/flash-pipeline-bench.cpp:37 | library/bench/flash-pipeline-perf.cpp:37 | library/bench/flash-pipeline-race.cpp:37 | library/bench/kv-max-contract.cpp:38
+KUNLUN_FLASH_DECODING,runtime,production test/tool,library/bench/flash-decode-bench.cpp:61 | library/bench/flash-pipeline-bench.cpp:61 | library/bench/kv-max-bench.cpp:43 | library/bench/kv-max-contract.cpp:66 | library/src/flash-decode.inc:5,library/bench/flash-decode-bench.cpp:63 | library/bench/flash-pipeline-bench.cpp:63 | library/bench/kv-max-bench.cpp:45 | library/bench/kv-max-contract.cpp:68 | library/src/flash-decode.inc:5
+KUNLUN_FLASH_DECODING_CHUNK,runtime,production,"library/src/flash-decode.inc:14,18","library/src/flash-decode.inc:14,18"
+KUNLUN_FLASH_DECODING_CHUNKS,runtime,production test/tool,"library/src/flash-decode.inc:14,21","library/src/flash-decode.inc:14,21"
+KUNLUN_FLASH_DECODING_COMPARE_FIXED,test,test/tool,library/bench/flash-decode-bench.cpp:65,library/bench/flash-decode-bench.cpp:67
+KUNLUN_FLASH_DECODING_COMPARE_LAYOUT,test,test/tool,library/bench/flash-decode-bench.cpp:65,library/bench/flash-decode-bench.cpp:67
+KUNLUN_FLASH_DECODING_COMPARE_WORK,test,test/tool,library/bench/flash-decode-bench.cpp:65,library/bench/flash-decode-bench.cpp:67
+KUNLUN_FLASH_DECODING_FIXED_KEYS,runtime,production test/tool,"library/bench/flash-decode-bench.cpp:65 | library/src/flash-decode.inc:14,23","library/bench/flash-decode-bench.cpp:67 | library/src/flash-decode.inc:14,23"
+KUNLUN_FLASH_DECODING_LAYOUT,runtime,production test/tool,library/src/flash-decode.inc:37,library/src/flash-decode.inc:37
+KUNLUN_FLASH_DECODING_PROFILE,runtime,production,library/src/flash-decode.inc:36 | library/src/flash.inc:143,library/src/flash-decode.inc:36 | library/src/flash.inc:143
+KUNLUN_FLASH_DECODING_WORK,runtime,production test/tool,library/bench/flash-decode-bench.cpp:65 | library/src/flash-decode.inc:39,library/bench/flash-decode-bench.cpp:67 | library/src/flash-decode.inc:39
+KUNLUN_FLASH_FULL_Q_REF,test,test/tool,"library/bench/flash-bench.cpp:71,78 | library/bench/flash-decode-bench.cpp:74,81 | library/bench/flash-kq-api-bench.cpp:69,76 | library/bench/flash-online-api-bench.cpp:69,76 | library/bench/flash-pipeline-bench.cpp:74,81 | library/bench/kv-max-contract.cpp:79,86","library/bench/flash-bench.cpp:71,78 | library/bench/flash-decode-bench.cpp:76,83 | library/bench/flash-kq-api-bench.cpp:71,78 | library/bench/flash-online-api-bench.cpp:71,78 | library/bench/flash-pipeline-bench.cpp:76,83 | library/bench/kv-max-contract.cpp:81,88"
+KUNLUN_FLASH_HBM,runtime,production,"library/src/flash-decode.inc:12,31 | library/src/flash.inc:214","library/src/flash-decode.inc:12,31 | library/src/flash.inc:214"
+KUNLUN_FLASH_KQ,runtime,production test/tool,"library/bench/flash-kq-api-bench.cpp:56 | library/src/flash-decode.inc:7 | library/src/flash.inc:200,233","library/bench/flash-kq-api-bench.cpp:58 | library/src/flash-decode.inc:7 | library/src/flash.inc:200,233"
+KUNLUN_FLASH_KV,runtime,production test/tool,library/src/k200.cpp:602,library/src/k200.cpp:684
+KUNLUN_FLASH_KV_DMA,runtime,production test/tool,library/src/flash.inc:55,library/src/flash.inc:55
+KUNLUN_FLASH_KV_DMA_TRACE,runtime,production,library/src/flash-decode.inc:48 | library/src/flash.inc:246,library/src/flash-decode.inc:48 | library/src/flash.inc:246
+KUNLUN_FLASH_KV_MAX,runtime,production test/tool,library/bench/kv-max-contract.cpp:62 | library/src/flash.inc:145 | library/src/kv-max.inc:32,library/bench/kv-max-contract.cpp:64 | library/src/flash.inc:145 | library/src/kv-max.inc:32
+KUNLUN_FLASH_KV_MAX_MIN_S,runtime,production,library/src/kv-max.inc:33,library/src/kv-max.inc:33
+KUNLUN_FLASH_KV_MAX_PREFILL,runtime,production test/tool,library/src/kv-max.inc:154,library/src/kv-max.inc:154
+KUNLUN_FLASH_KV_MAX_REBUILD,runtime,production,library/src/kv-max.inc:332,library/src/kv-max.inc:332
+KUNLUN_FLASH_KV_MAX_REDUCE,runtime,production,"library/src/kv-max.inc:296,332","library/src/kv-max.inc:296,332"
+KUNLUN_FLASH_KV_MAX_WRITER,runtime,production,library/src/kv-max.inc:154,library/src/kv-max.inc:154
+KUNLUN_FLASH_ONLINE,runtime,production test/tool,"library/bench/flash-online-api-bench.cpp:56 | library/src/flash-decode.inc:7 | library/src/flash.inc:200,241","library/bench/flash-online-api-bench.cpp:58 | library/src/flash-decode.inc:7 | library/src/flash.inc:200,241"
+KUNLUN_FLASH_PIPELINE,runtime,production test/tool,library/bench/flash-pipeline-bench.cpp:65 | library/src/flash.inc:198,library/bench/flash-pipeline-bench.cpp:67 | library/src/flash.inc:198
+KUNLUN_FLASH_PIPELINE_BUFFER,runtime,production test/tool,"library/bench/flash-kv-dma-api.cpp:74 | library/bench/flash-kv-dma-compat.cpp:86 | library/bench/flash-kv-dma-final-api.cpp:74 | library/bench/flash-pipeline-perf.cpp:73 | library/src/flash.inc:199,215","library/bench/flash-kv-dma-api.cpp:76 | library/bench/flash-kv-dma-compat.cpp:88 | library/bench/flash-kv-dma-final-api.cpp:76 | library/bench/flash-pipeline-perf.cpp:75 | library/src/flash.inc:199,215"
+KUNLUN_FLASH_PIPELINE_PROFILE,runtime,production,library/src/flash.inc:255,library/src/flash.inc:255
+KUNLUN_FLASH_PIPELINE_STATS,runtime,production,library/src/flash.inc:31,library/src/flash.inc:31
+KUNLUN_FLASH_PV,runtime,production,"library/src/flash-decode.inc:7 | library/src/flash.inc:200,241","library/src/flash-decode.inc:7 | library/src/flash.inc:200,241"
+KUNLUN_FLASH_QUERY_TILE,runtime,production,library/src/flash.inc:82,library/src/flash.inc:82
+KUNLUN_FLASH_TG_GROUP,runtime,production,library/src/flash.inc:196,library/src/flash.inc:196
+KUNLUN_FLASH_TRACE,runtime,production,library/src/flash-decode.inc:49 | library/src/flash.inc:144,library/src/flash-decode.inc:49 | library/src/flash.inc:144
+KUNLUN_GEMV,runtime,production test/tool,library/src/k200.cpp:227,library/src/k200.cpp:309
+KUNLUN_GET_ROWS_F32_TILE,runtime,production,library/src/get-rows-f32.inc:19,library/src/get-rows-f32.inc:19
+KUNLUN_GET_ROWS_TILE,runtime,production,library/src/get-rows.inc:32,library/src/get-rows.inc:32
+KUNLUN_KERNEL_DIR,runtime,production test/tool,library/bench/gate-up-pair-bench.cpp:36 | library/src/k200.cpp:44 | llama/tools/kunlun-activation-sharing/measurement_cache.py:14,library/bench/gate-up-pair-bench.cpp:36 | library/src/k200.cpp:51 | llama/tools/kunlun-activation-sharing/measurement_cache.py:14
+KUNLUN_L3_RES,runtime,production,library/src/m1-decode.inc:1605,library/src/m1-decode.inc:1610
+KUNLUN_LARGE_PP,runtime,production test/tool,"library/src/k200.cpp:828 | llama/ggml/src/ggml-kunlun/attention.inc:2 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1168,1171","library/src/k200.cpp:919 | llama/ggml/src/ggml-kunlun/attention.inc:2 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1281,1284"
+KUNLUN_LARGE_PP_STATS,runtime,production,library/src/flash.inc:32,library/src/flash.inc:32
+KUNLUN_LMHEAD_Q4,runtime,production,library/src/m1-decode.inc:1597,library/src/m1-decode.inc:1602
+KUNLUN_LOG_DIR,test,test/tool,"library/tools/thermal-guard.py:12 | library/tools/verify.sh:5,6,9,10 | llama/examples/kunlun/verify.sh:7,8,11,12,41,42,49,50 | llama/tools/llama-bench/kunlun_guarded_runner.py:69","library/tools/thermal-guard.py:12 | library/tools/verify.sh:5,6,9,10 | llama/examples/kunlun/verify.sh:7,8,11,12,41,42,49,50 | llama/tools/llama-bench/kunlun_guarded_runner.py:69"
+KUNLUN_M1_FAST,runtime,production test/tool,llama/ggml/src/ggml-kunlun/single-m1-decode.inc:51 | llama/ggml/src/ggml-kunlun/tp-executor.inc:369 | llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:5,llama/examples/kunlun/test-config.cpp:39 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:57 | llama/ggml/src/ggml-kunlun/tp-executor.inc:363
+KUNLUN_M1_FA_1024,runtime,production,library/src/m1-decode.inc:1859,library/src/m1-decode.inc:1864
+KUNLUN_PP_CDNN_DQ,runtime,production,library/src/pp-prefill.inc:620,library/src/pp-prefill.inc:620
+KUNLUN_PP_CDNN_KC,runtime,production,library/src/pp-prefill.inc:638,library/src/pp-prefill.inc:638
+KUNLUN_PP_CDNN_WV,runtime,production,library/src/pp-prefill.inc:640,library/src/pp-prefill.inc:640
+KUNLUN_PP_DEBUG,runtime,production,llama/ggml/src/ggml-kunlun/single-pp-prefill.inc:46,llama/ggml/src/ggml-kunlun/single-pp-prefill.inc:43
+KUNLUN_PP_FA,runtime,production,"library/src/pp-prefill.inc:150,543","library/src/pp-prefill.inc:150,543"
+KUNLUN_PP_FAST,runtime,production test/tool,llama/ggml/src/ggml-kunlun/single-pp-prefill.inc:41,llama/examples/kunlun/test-config.cpp:39 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:58
+KUNLUN_PP_M512,runtime,production,library/src/pp-prefill.inc:500,library/src/pp-prefill.inc:500
+KUNLUN_PP_STEP_PROFILE,runtime,production,library/src/pp-prefill.inc:481,library/src/pp-prefill.inc:481
+KUNLUN_PP_W4,runtime,production test/tool,library/src/q4-common.inc:58,"library/src/k200.cpp:77 | llama/examples/kunlun/test-config.cpp:35,77"
+KUNLUN_PP_W4_FFN_ONLY,runtime,production,library/src/q4-common.inc:62,library/src/k200.cpp:78
+KUNLUN_PP_W4_MAX_L,runtime,production test/tool,library/src/q4-common.inc:91,library/src/k200.cpp:81 | llama/examples/kunlun/test-config.cpp:53
+KUNLUN_PP_W4_MAX_NMSE,runtime,production,library/src/q4-common.inc:66,library/src/k200.cpp:84
+KUNLUN_PP_W4_MIN_L,runtime,production,library/src/q4-common.inc:90,library/src/k200.cpp:81
+KUNLUN_PP_W4_MODE,runtime,production test/tool,library/src/q4-common.inc:116,library/src/k200.cpp:79 | llama/examples/kunlun/test-config.cpp:35
+KUNLUN_PP_W4_PROJS,runtime,production,library/src/q4-common.inc:111,library/src/k200.cpp:80
+KUNLUN_PP_W8,runtime,production test/tool,library/src/q4-common.inc:42,library/src/k200.cpp:76
+KUNLUN_PREP_AUDIT,test,test/tool,"library/bench/attention-prep-bench.cpp:44,45","library/bench/attention-prep-bench.cpp:46,47"
+KUNLUN_PREP_MUTATE,test,test/tool,library/bench/attention-prep-bench.cpp:51,library/bench/attention-prep-bench.cpp:53
+KUNLUN_Q4_ACTIVATION_FILE,test,test/tool,library/bench/common-q4-bench.cpp:24 | library/bench/native-q4-bench.cpp:19,library/bench/common-q4-bench.cpp:25 | library/bench/native-q4-bench.cpp:19
+KUNLUN_Q4_ACT_PROFILE,runtime,production test/tool,"library/src/q4-common.inc:1022 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1015,1039 | llama/tools/kunlun-mac-dma/audit-stage.cpp:224 | llama/tools/kunlun-profiling/audit.cpp:201","library/src/q4-common.inc:998 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1124,1148 | llama/tools/kunlun-mac-dma/audit-stage.cpp:224 | llama/tools/kunlun-profiling/audit.cpp:201"
+KUNLUN_Q4_DMA_ADDR32,runtime,production test/tool,"library/src/q4-common.inc:1112,1149 | library/src/q4-pair.inc:29","library/src/q4-common.inc:1088,1125 | library/src/q4-pair.inc:29"
+KUNLUN_Q4_GEMM_OWNERS,runtime,production test/tool,library/bench/q4-defaults-test.cpp:18 | library/src/q4-common.inc:1267 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1167,library/bench/q4-defaults-test.cpp:21 | library/src/q4-common.inc:1243 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1280
+KUNLUN_Q4_GEMM_TINY_OWNERS,runtime,production,library/src/q4-common.inc:1281,library/src/q4-common.inc:1257
+KUNLUN_Q4_GEMV_SUM_FAST,runtime,production test/tool,"library/src/q4-common.inc:1159,1251 | llama/tools/llama-bench/llama-bench.cpp:2381,2452","library/src/q4-common.inc:1135,1227 | llama/tools/llama-bench/llama-bench.cpp:2388,2392,2470"
+KUNLUN_Q4_MAC_DMA,runtime,production test/tool,"library/bench/q4-defaults-test.cpp:18 | library/src/q4-common.inc:1110,1137 | library/src/q4-pair.inc:29 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1152","library/bench/q4-defaults-test.cpp:21 | library/src/q4-common.inc:1086,1113 | library/src/q4-pair.inc:29 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1265"
+KUNLUN_Q4_NMAJOR,runtime,production test/tool,"library/bench/q4-defaults-test.cpp:18 | library/src/q4-common.inc:1111,1167 | library/src/q4-pair.inc:33 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1166","library/bench/q4-defaults-test.cpp:21 | library/src/q4-common.inc:1087,1143 | library/src/q4-pair.inc:33 | llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:1279"
+KUNLUN_Q4_PAIR_DMA_CONST,runtime,production,library/src/q4-pair.inc:67,library/src/q4-pair.inc:67
+KUNLUN_Q4_PAIR_PREADDR,runtime,production,library/src/q4-pair.inc:65,library/src/q4-pair.inc:65
+KUNLUN_Q4_PAIR_SUM_FAST,runtime,production,library/src/q4-pair.inc:75 | library/src/q4-tp-pair.inc:6,library/src/q4-pair.inc:75 | library/src/q4-tp-pair.inc:6
+KUNLUN_Q4_QUANT_EXACT,runtime,production,library/src/q4-common.inc:1190,library/src/q4-common.inc:1166
+KUNLUN_Q4_QUANT_PACK,runtime,production,library/src/q4-common.inc:1193,library/src/q4-common.inc:1169
+KUNLUN_Q4_QUANT_PACK_EXT,runtime,production,library/src/q4-common.inc:1194,library/src/q4-common.inc:1170
+KUNLUN_Q4_WARMUP,test,test/tool,library/bench/native-q4-bench.cpp:62,library/bench/native-q4-bench.cpp:62
+KUNLUN_Q4_WEIGHT_FILE,test,test/tool,library/bench/common-q4-bench.cpp:21 | library/bench/native-q4-reference.h:28,library/bench/common-q4-bench.cpp:22 | library/bench/native-q4-reference.h:28
+KUNLUN_Q6_K_LEGACY,runtime,production test/tool,"library/bench/q6-k-test.cpp:83 | library/src/q6-k.inc:489,534","library/bench/q6-k-test.cpp:85 | library/src/q6-k.inc:493,538"
+KUNLUN_Q6_K_SDNN,runtime,production test/tool,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:176,llama/ggml/src/ggml-kunlun/ggml-kunlun.cpp:289
+KUNLUN_QKV1,runtime,production,library/src/m1-decode.inc:1593,library/src/m1-decode.inc:1598
+KUNLUN_RMS_NORM,runtime,production test/tool,library/bench/rms-bench.cpp:14 | library/src/k200.cpp:336 | llama/ggml/src/ggml-kunlun/tp-executor.inc:923,library/bench/rms-bench.cpp:14 | library/src/k200.cpp:418 | llama/ggml/src/ggml-kunlun/tp-executor.inc:918
+KUNLUN_SET_ROWS_GENERIC,test,test/tool,library/bench/set-rows-bench.cpp:67,library/bench/set-rows-bench.cpp:67
+KUNLUN_SET_ROWS_START,test,test/tool,library/bench/set-rows-bench.cpp:34,library/bench/set-rows-bench.cpp:34
+KUNLUN_SYSFS,additional,test/tool,"library/setup/install.sh:14,25,26","library/setup/install.sh:14,25,26"
+KUNLUN_TP_ACCURACY_TRACE,runtime,test/tool,"llama/ggml/src/ggml-kunlun/test-layer.cpp:57,94","llama/ggml/src/ggml-kunlun/test-layer.cpp:57,94"
+KUNLUN_TP_DOWN_G1,runtime,production,library/src/m1-decode.inc:1416,library/src/m1-decode.inc:1421
+KUNLUN_TP_DUPLEX,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:397,llama/ggml/src/ggml-kunlun/tp-executor.inc:391
+KUNLUN_TP_FA,runtime,production,llama/ggml/src/ggml-kunlun/tp-v7-attention.inc:3,llama/ggml/src/ggml-kunlun/tp-v7-attention.inc:3
+KUNLUN_TP_FA_MAX_COMPONENT,runtime,production test/tool,llama/ggml/src/ggml-kunlun/test-layer.cpp:180 | llama/ggml/src/ggml-kunlun/tp-attention.inc:64,llama/ggml/src/ggml-kunlun/test-layer.cpp:180 | llama/ggml/src/ggml-kunlun/tp-attention.inc:64
+KUNLUN_TP_FFN_CHAIN,runtime,production,library/src/m1-decode.inc:1415,library/src/m1-decode.inc:1420
+KUNLUN_TP_FULLGRAPH,runtime,production,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1361,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1358
+KUNLUN_TP_FUSED_H16,runtime,production,library/src/m1-decode.inc:894,library/src/m1-decode.inc:899
+KUNLUN_TP_HYBRID,runtime,production,"library/src/tp-pp.inc:259,317","library/src/tp-pp.inc:259,317"
+KUNLUN_TP_L3_NW,runtime,production,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1478,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1477
+KUNLUN_TP_L3_RES,runtime,production,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1477,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1476
+KUNLUN_TP_LMHEAD_LF,runtime,production,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:691,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:688
+KUNLUN_TP_LMHEAD_Q4,runtime,production,"library/src/m1-decode.inc:2429,2454","library/src/m1-decode.inc:2434,2459"
+KUNLUN_TP_LOOKAHEAD,runtime,production,library/src/tp-pp.inc:139,library/src/tp-pp.inc:139
+KUNLUN_TP_OVL_P2P,runtime,production,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1480,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1479
+KUNLUN_TP_PP,runtime,production,llama/ggml/src/ggml-kunlun/tp-executor.inc:233,llama/ggml/src/ggml-kunlun/tp-executor.inc:227
+KUNLUN_TP_PP_CD_DN,runtime,production,library/src/tp-pp.inc:390,library/src/tp-pp.inc:390
+KUNLUN_TP_PP_CD_G,runtime,production,library/src/tp-pp.inc:389,library/src/tp-pp.inc:389
+KUNLUN_TP_PP_CD_K,runtime,production,library/src/tp-pp.inc:387,library/src/tp-pp.inc:387
+KUNLUN_TP_PP_CD_Q,runtime,production,library/src/tp-pp.inc:386,library/src/tp-pp.inc:386
+KUNLUN_TP_PP_CD_WO,runtime,production,library/src/tp-pp.inc:388,library/src/tp-pp.inc:388
+KUNLUN_TP_PP_DEBUG,runtime,production,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:875,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:872
+KUNLUN_TP_PP_DN256,runtime,production,library/src/tp-pp.inc:381,library/src/tp-pp.inc:381
+KUNLUN_TP_PP_DNK2,runtime,production,library/src/tp-pp.inc:393,library/src/tp-pp.inc:393
+KUNLUN_TP_PP_FP16_P2P,runtime,production,library/src/tp-pp.inc:392,library/src/tp-pp.inc:392
+KUNLUN_TP_PP_FULL,runtime,production,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:872,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:869
+KUNLUN_TP_PP_OVL_P2P,runtime,production,library/src/tp-pp.inc:391,library/src/tp-pp.inc:391
+KUNLUN_TP_PP_PROF,runtime,production,library/src/tp-pp.inc:394 | llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1169,library/src/tp-pp.inc:394 | llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1166
+KUNLUN_TP_PUSH_P2P,runtime,production,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1483,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1482
+KUNLUN_TP_QKV1,runtime,production,"library/src/m1-decode.inc:895 | llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:626,1479","library/src/m1-decode.inc:900 | llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:623,1478"
+KUNLUN_TP_QKV1_DED,runtime,production,library/src/m1-decode.inc:896,library/src/m1-decode.inc:901
+KUNLUN_TP_RFW,runtime,production,library/src/m1-decode.inc:897 | llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1481,library/src/m1-decode.inc:902 | llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1480
+KUNLUN_TP_RFW_LONG,runtime,production,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1482,llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1481
+KUNLUN_TP_RMS,runtime,production,"library/src/m1-decode.inc:859,1376","library/src/m1-decode.inc:864,1381"
+KUNLUN_TP_TRANSPORT_CHECK,runtime,test/tool,llama/ggml/src/ggml-kunlun/test-ffn.cpp:126,llama/ggml/src/ggml-kunlun/test-ffn.cpp:126
+KUNLUN_TP_W60,runtime,production,library/src/m1-decode.inc:244 | library/src/q4-common.inc:13,library/src/k200.cpp:74 | library/src/m1-decode.inc:249
+KUNLUN_V7_GEMV,runtime,production test/tool,"library/src/q4-common.inc:11,30,247",library/src/k200.cpp:71 | llama/examples/kunlun/test-config.cpp:77
+KUNLUN_V7_WAVE102,runtime,production test/tool,library/src/q4-common.inc:26,library/src/k200.cpp:73
+KUNLUN_V7_WAVE60,runtime,production test/tool,library/src/q4-common.inc:7,library/src/k200.cpp:72
+KUNLUN_W60_CHAIN,runtime,production,library/src/m1-decode.inc:1601,library/src/m1-decode.inc:1606
+KUNLUN_W8_PERROW,runtime,production,library/src/q4-common.inc:200,library/src/q4-common.inc:173
+KUNLUN_W8_PP,runtime,production test/tool,library/bench/common-q4-bench.cpp:42 | library/src/q4-common.inc:192,library/bench/common-q4-bench.cpp:43 | library/src/k200.cpp:75 | llama/examples/kunlun/test-config.cpp:77
+KUNLUN_W8_PT,runtime,production,library/src/q4-common.inc:196,library/src/q4-common.inc:169
+KUNLUN_W8_QUANT_SDNN,runtime,production,library/src/q4-common.inc:206,library/src/q4-common.inc:179
+KUNLUN_W8_SCRATCH_HBM,runtime,production,library/src/q4-common.inc:243,library/src/q4-common.inc:216
+KUNLUN_W8_SCRATCH_MB,runtime,production,library/src/q4-common.inc:235,library/src/q4-common.inc:208
+KUNLUN_WO_PT,runtime,production,library/src/m1-decode.inc:1589,library/src/m1-decode.inc:1594
+KUNLUN_XDNN_SWIGLU,runtime,production,library/src/k200.cpp:477,library/src/k200.cpp:559
+KV_BENCH_INTERLEAVED,additional,test/tool,library/bench/flash-kv-dma-compat.cpp:42,library/bench/flash-kv-dma-compat.cpp:44
+KV_BENCH_KV_ONLY,additional,test/tool,library/bench/flash-kv-dma-compat.cpp:43,library/bench/flash-kv-dma-compat.cpp:45
+KV_BENCH_NONFINITE,additional,test/tool,library/bench/flash-kv-dma-compat.cpp:60,library/bench/flash-kv-dma-compat.cpp:62
+KV_BENCH_TRACKED,additional,test/tool,library/bench/flash-kv-dma-compat.cpp:67,library/bench/flash-kv-dma-compat.cpp:69
+KV_DMA_CANDIDATE,additional,test/tool,library/bench/flash-kv-dma-api.cpp:62 | library/bench/flash-kv-dma-compat.cpp:65 | library/bench/flash-kv-dma-final-api.cpp:62,library/bench/flash-kv-dma-api.cpp:64 | library/bench/flash-kv-dma-compat.cpp:67 | library/bench/flash-kv-dma-final-api.cpp:64
+KV_GROUP,additional,test/tool,library/bench/flash-kv-dma-unit.cpp:64,library/bench/flash-kv-dma-unit.cpp:64
+KV_LAYOUT_DUMP,additional,test/tool,library/bench/flash-kv-dma-compat.cpp:87,library/bench/flash-kv-dma-compat.cpp:89
+PADDLE_CPU,additional,test/tool,library/examples/paddle_resnet50.py:34,library/examples/paddle_resnet50.py:34
+TP_FG_PROF,runtime,production,"llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1438,1442","llama/ggml/src/ggml-kunlun/tp-m1-decode.inc:1437,1441"
+TP_PROF,runtime,production,"llama/ggml/src/ggml-kunlun/tp-executor.inc:208,216","llama/ggml/src/ggml-kunlun/tp-executor.inc:202,210"
+TP_PROF_KERN,runtime,production,"library/src/m1-decode.inc:877,1407","library/src/m1-decode.inc:882,1412"
+XDNN,build,build,library/CMakeLists.txt:11,library/CMakeLists.txt:11
+XPU_SMI,additional,test/tool,"library/bench/monitor.py:108 | library/bench/run.sh:11,62,72,89","library/bench/monitor.py:108 | library/bench/run.sh:11,62,72,89"
+XRE,build,build test/tool,library/CMakeLists.txt:7 | library/bench/run.sh:11 | library/tools/thermal-guard.py:18,library/CMakeLists.txt:7 | library/bench/run.sh:11 | library/tools/thermal-guard.py:18
+XTDK_DIR,build,build,library/CMakeLists.txt:12,library/CMakeLists.txt:12

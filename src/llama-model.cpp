@@ -1,3 +1,4 @@
+#include "ggml-kunlun.h"
 #include "llama-model.h"
 #include "../ggml/src/k200-diag.h"
 
@@ -1578,7 +1579,28 @@ void llama_model_base::load_vocab(llama_model_loader & ml) {
 }
 
 bool llama_model_base::load_tensors(llama_model_loader & ml) {
-    if (get_split_state_ud.kunlun) {
+    const bool tensor = get_split_state_ud.kunlun;
+    const bool on_kunlun = tensor || (!devices.empty() && n_gpu_layers() > 0 &&
+        !std::strncmp(ggml_backend_dev_name(devices.front().dev), "KUNLUN", 6));
+    const auto * hooks = on_kunlun ? ggml_kunlun_get_hooks() : nullptr;
+    ggml_kunlun_policy policy{};
+    std::unique_ptr<void, void (*)(void *)> load(
+        hooks ? hooks->begin_load(&policy) : nullptr, hooks ? hooks->end_load : nullptr);
+    const bool w4 = policy.pp4;
+    const bool w8 = policy.pp8;
+    if ((w4 || w8) && !policy.common) {
+        throw std::runtime_error("Kunlun PP W4/W8 requires Common Q4 storage");
+    }
+    if (w4 && (devices.size() != 1 || params.split_mode != LLAMA_SPLIT_MODE_NONE)) {
+        throw std::runtime_error("Kunlun PP W4 requires single PD, split none");
+    }
+    if (w8 && (params.split_mode == LLAMA_SPLIT_MODE_ROW || tensor)) {
+        throw std::runtime_error("Kunlun PP W8 has no supported weights after Row/Tensor split");
+    }
+    if (tensor && hooks && (!policy.v7 || !policy.common)) {
+        throw std::runtime_error("Kunlun reference Q4 does not support Tensor split");
+    }
+    if (tensor || w4) {
         const auto * embedding = ml.get_tensor_meta("token_embd.weight");
         const auto * output = ml.get_tensor_meta("output.weight");
         if (arch != LLM_ARCH_LLAMA || hparams.n_layer() != 32 || hparams.n_embd != 4096 ||
@@ -1586,10 +1608,10 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
             !embedding || embedding->type != GGML_TYPE_Q4_0 ||
             !output || output->type != GGML_TYPE_Q6_K || output->ne[1] != 32000 ||
             n_gpu_layers() < 33) {
-            throw std::runtime_error("Kunlun Tensor Split requires the fully offloaded Llama 2 7B Q4_0 model with Q6_K output");
+            throw std::runtime_error("Kunlun Tensor Split or PP W4 requires the fully offloaded Llama 2 7B Q4_0 model with Q6_K output");
         }
         const auto * split = tensor_split();
-        if (split && split[0] != split[1]) {
+        if (tensor && split && split[0] != split[1]) {
             throw std::runtime_error("Kunlun Tensor Split requires an even two-PD split");
         }
         struct weight_shape {
@@ -1605,14 +1627,14 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
         for (int layer = 0; layer < 32; ++layer) {
             if (hparams.n_head(layer) != 32 || hparams.n_head_kv(layer) != 32 ||
                 hparams.n_embd_head_k(layer) != 128 || hparams.n_embd_head_v(layer) != 128) {
-                throw std::runtime_error("Kunlun Tensor Split requires 32 Q/KV heads of dimension 128");
+                throw std::runtime_error("Kunlun Tensor Split or PP W4 requires 32 Q/KV heads of dimension 128");
             }
             for (const auto & weight : weights) {
                 const auto name = "blk." + std::to_string(layer) + "." + weight.name + ".weight";
                 const auto * tensor = ml.get_tensor_meta(name.c_str());
                 if (!tensor || tensor->type != GGML_TYPE_Q4_0 || !ggml_is_matrix(tensor) ||
                     tensor->ne[0] != weight.k || tensor->ne[1] != weight.n) {
-                    throw std::runtime_error("Unsupported Kunlun Tensor Split Q4_0 weight: " + name);
+                    throw std::runtime_error("Unsupported Kunlun Tensor Split or PP W4 Q4_0 weight: " + name);
                 }
             }
         }
@@ -1721,7 +1743,7 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
 
     // assign the input layer
     pimpl->dev_input = { cpu_dev, &pimpl->cpu_buft_list };
-    const char *embedding_mode=std::getenv("GGML_KUNLUN_GET_ROWS");
+    const char *embedding_mode=ggml_kunlun_option("GGML_KUNLUN_GET_ROWS");
     const auto *embedding=ml.get_tensor_meta("token_embd.weight");
     if((!embedding_mode || !std::strcmp(embedding_mode,"1")) && embedding && embedding->type==GGML_TYPE_Q4_0 && !devices.empty()) {
         auto candidate=get_layer_buft_list(0);
@@ -1931,8 +1953,8 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
             (output_s || output_in_s)));
     // populate tensors_by_name
     for (auto & [key, ctx_ptr] : ml.ctx_map) {
-        if (get_split_state_ud.kunlun && ggml_backend_buft_get_device(key.buft) != devices.front().dev) {
-            throw std::runtime_error("Kunlun Tensor Split weight placement failed: " +
+        if ((tensor || w4) && ggml_backend_buft_get_device(key.buft) != devices.front().dev) {
+            throw std::runtime_error("Kunlun Tensor Split or PP W4 weight placement failed: " +
                     std::string(ggml_backend_buft_name(key.buft)));
         }
         for (auto * cur = ggml_get_first_tensor(ctx_ptr.get()); cur != NULL; cur = ggml_get_next_tensor(ctx_ptr.get(), cur)) {
@@ -2077,6 +2099,11 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
             const auto & bufs = x.second;
             return !bufs.empty() && !ggml_backend_buffer_is_host(bufs[0]);
         });
+    }
+
+    // Keep the original HBM allocation order: all main buffers, then side buffers.
+    if (load) {
+        hooks->reserve(load.get());
     }
 
     // load tensor data

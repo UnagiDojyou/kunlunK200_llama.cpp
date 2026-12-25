@@ -1,5 +1,5 @@
 bool gate_up_enabled() {
-    const char *s=std::getenv("GGML_KUNLUN_Q4_GATE_UP_PAIR");
+    const char *s=kunlun::execution_option("GGML_KUNLUN_Q4_GATE_UP_PAIR");
     return common_enabled() && (!s || !std::strcmp(s,"auto") || !std::strcmp(s,"1"));
 }
 bool gate_up_tensor(backend_context *c,const ggml_tensor *t) {
@@ -55,7 +55,7 @@ struct GateUpGraphScope {
         auto *b=at->second,*x=a->src[1];int id=c->id,k=(int)x->ne[0];
         if(buffer_of(a->src[0])->type->split) {
             const char * mode=kunlun_default_on("GGML_KUNLUN_ROW_GLU");auto * glu=glu_plan[a];
-            const char * absmax=std::getenv("GGML_KUNLUN_SWIGLU_ABSMAX");
+            const char * absmax=kunlun::execution_option("GGML_KUNLUN_SWIGLU_ABSMAX");
             bool fuse=mode && !std::strcmp(mode,"1") && (!absmax || std::strcmp(absmax,"1")) &&
                 glu->type==GGML_TYPE_F32 && ggml_nrows(glu)==1 && !*glu_reason(glu);
             auto * out=buffer_of(glu);fuse=fuse && out && !out->type->split && out->type->id==c->id;

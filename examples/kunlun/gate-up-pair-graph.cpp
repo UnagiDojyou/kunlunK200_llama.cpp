@@ -1,3 +1,4 @@
+#include <kunlun/k200.h>
 #include "ggml.h"
 #include "ggml-backend.h"
 #include "ggml-alloc.h"
@@ -12,7 +13,9 @@
 static void ensure(bool v,const char*s){if(!v)throw std::runtime_error(s);}
 static std::vector<unsigned char>get(ggml_tensor*t){std::vector<unsigned char>b(ggml_nbytes(t));ggml_backend_tensor_get(t,b.data(),0,b.size());return b;}
 static ggml_cgraph slice(ggml_cgraph*g,int first,int end){auto v=*g;v.n_nodes=end-first;v.nodes=g->nodes+first;v.n_leafs=0;v.leafs=nullptr;v.grads=nullptr;v.grad_accs=nullptr;v.uid=0;return v;}
-int main(int argc,char**argv){try{
+int main(int argc,char**argv){
+    kunlun::OptionScope sweep([](const char * key) -> const char * { return std::getenv(key); });
+try{
  ensure(argc==5,"PD K N case");int pd=std::stoi(argv[1]),k=std::stoi(argv[2]),n=std::stoi(argv[3]);std::string name=argv[4];int m=name=="pp"?128:1;if(name=="unsupported")n=256;
  ggml_backend_load_all();auto dev=ggml_backend_dev_by_name(pd?"KUNLUN1":"KUNLUN0");ensure(dev,"device");auto backend=ggml_backend_dev_init(dev,nullptr);ensure(backend,"backend");
  auto ctx=ggml_init({4*1024*1024,nullptr,true});ensure(ctx,"ctx");auto*x=ggml_new_tensor_2d(ctx,GGML_TYPE_F32,k,m);ggml_set_name(x,"ffn_norm");auto*input=x;

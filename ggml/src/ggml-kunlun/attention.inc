@@ -1,12 +1,19 @@
 bool large_pp_enabled() {
-    const char *mode=std::getenv("KUNLUN_LARGE_PP");return !mode || std::strcmp(mode,"0")!=0;
+    const char *mode=kunlun::execution_option("KUNLUN_LARGE_PP");return !mode || std::strcmp(mode,"0")!=0;
 }
-bool attention_enabled() {
-    const char *mode=kunlun_default_on("GGML_KUNLUN_ATTENTION");return mode && (!std::strcmp(mode,"1") || !std::strcmp(mode,"tg"));
+// Follow the Q/K projection of this model, including reshape/view chains.
+static bool projection_neox(const ggml_tensor * node, int id) {
+    while (node && (node->op == GGML_OP_RESHAPE || node->op == GGML_OP_VIEW ||
+                    node->op == GGML_OP_CONT || node->op == GGML_OP_PERMUTE)) node = node->src[0];
+    if (!node || node->op != GGML_OP_MUL_MAT) return false;
+    auto * weight = node->src[0];
+    if (!weight || weight->type != GGML_TYPE_Q4_0 || !buffer_of(weight)) return false;
+    auto * p = static_cast<const tensor_parts *>(weight->extra);
+    return p && p->common_weight[id] && p->common_weight[id]->pp_w8_neox();
 }
-bool attention_rope_enabled() {
-    const char *mode=std::getenv("GGML_KUNLUN_ROPE");return attention_enabled() && (!mode || !std::strcmp(mode,"1"));
-}
+
+bool attention_enabled() { return current().backend.attention; }
+bool attention_rope_enabled() { return current().backend.attention && current().backend.rope; }
 bool attention_matrix_candidate(const ggml_tensor *t) {
     const auto *a=t->src[0],*b=t->src[1];
     return attention_enabled() && t->op==GGML_OP_MUL_MAT && a && b &&
@@ -24,9 +31,7 @@ bool attention_layout(const ggml_tensor *t,kunlun::Tensor4Layout &p) {
     p.type=t->type==GGML_TYPE_F16?kunlun::InputType::f16:kunlun::InputType::f32;
     return !*kunlun::tensor4_reason(p);
 }
-bool flash_enabled() {
-    const char *mode=kunlun_default_on("GGML_KUNLUN_FLASH");return attention_enabled() && mode && !std::strcmp(mode,"1");
-}
+bool flash_enabled() { return current().backend.attention && current().backend.flash; }
 const char * flash_parameters(const ggml_tensor *t,kunlun::Flash4Layout &p) {
     if(!flash_enabled())return "flash disabled";
     if(t->src[4])return "flash sinks";
@@ -78,7 +83,7 @@ const char * attention_reason(const ggml_tensor *t) {
         t->op==GGML_OP_ROPE?t->ne[2]:t->op==GGML_OP_SOFT_MAX?t->ne[1]:ggml_nrows(t);
     if(queries>256 && !(large_pp_enabled() && flash_enabled() &&
         (t->op==GGML_OP_ROPE || t->op==GGML_OP_CONT)))return "query count exceeds Attention chain limit";
-    if(!std::strcmp(kunlun_default_on("GGML_KUNLUN_ATTENTION"),"tg") && queries>1)
+    if(current().backend.attention_tg && queries>1)
         return "PP CPU policy";
     if(t->op==GGML_OP_MUL_MAT){kunlun::Matmul4Layout p{};return attention_parameters(t,p);}
     if(t->op==GGML_OP_SOFT_MAX){kunlun::Softmax4Layout p{};return attention_parameters(t,p);}
@@ -100,7 +105,7 @@ void attention_compute(backend_context *ctx,ggml_tensor *t) {
         ok=kunlun::attention_softmax(ctx->attention,ctx->id,t->data,ggml_nbytes(t),a->data,ggml_nbytes(a),b?b->data:nullptr,b?ggml_nbytes(b):0,p);
     } else if(t->op==GGML_OP_ROPE) {
         kunlun::Rope4Layout p{};GGML_ASSERT(!*attention_parameters(t,p));
-        if (pp_w8_neox_active[ctx->id] && p.mode == 0 && p.n_dims == 128 && p.x.ne[0] == 128) p.mode = 2;
+        if (projection_neox(a,ctx->id) && p.mode == 0 && p.n_dims == 128 && p.x.ne[0] == 128) p.mode = 2;
         ok=kunlun::attention_rope(ctx->attention,ctx->id,t->data,ggml_nbytes(t),a->data,ggml_nbytes(a),(const int32_t*)b->data,ggml_nbytes(b),p);
     } else {
         kunlun::Tensor4Layout p{};GGML_ASSERT(!*attention_copy_reason(t,p));

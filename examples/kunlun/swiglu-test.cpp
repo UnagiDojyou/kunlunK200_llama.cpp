@@ -1,3 +1,6 @@
+#ifdef KUNLUN_CONFIG_TESTS
+#include "../../ggml/src/ggml-kunlun/config.h"
+#endif
 #include "ggml.h"
 #include "ggml-backend.h"
 #include "ggml-alloc.h"
@@ -58,10 +61,22 @@ int main(int argc,char **argv) {
     auto *bf=ggml_new_tensor_2d(ctx,GGML_TYPE_BF16,256,8);GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,ggml_swiglu_split(ctx,bf,bf)));
     auto *nd=ggml_new_tensor_3d(ctx,GGML_TYPE_F32,256,2,2);auto *ny=ggml_swiglu_split(ctx,nd,nd);
     GGML_ASSERT(ggml_backend_dev_supports_op(gpu,ny));nd->nb[2]+=4;GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,ny));
+#ifdef KUNLUN_CONFIG_TESTS
+    ggml_kunlun::Config cfg;
+    cfg.backend.swiglu_pp = true;
+    ggml_kunlun::ConfigScope pp(cfg);
+    GGML_ASSERT(ggml_backend_dev_supports_op(gpu,y));
+    auto *single=ggml_new_tensor_2d(ctx,GGML_TYPE_F32,256,1);
+    GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,ggml_swiglu_split(ctx,single,single)));
+    cfg.backend.swiglu = false;
+    ggml_kunlun::ConfigScope off(cfg);
+    GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,y));
+#else
     unsetenv("GGML_KUNLUN_SWIGLU");GGML_ASSERT(ggml_backend_dev_supports_op(gpu,y));
     setenv("GGML_KUNLUN_SWIGLU","pp",1);GGML_ASSERT(ggml_backend_dev_supports_op(gpu,y));
     auto *single=ggml_new_tensor_2d(ctx,GGML_TYPE_F32,256,1);
     GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,ggml_swiglu_split(ctx,single,single)));
     setenv("GGML_KUNLUN_SWIGLU","0",1);GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,y));setenv("GGML_KUNLUN_SWIGLU","1",1);
+#endif
     std::printf("GGML_SWIGLU unsupported stride/BF16/GEGLU/disabled CPU placement PASS\n");ggml_free(ctx);
 }

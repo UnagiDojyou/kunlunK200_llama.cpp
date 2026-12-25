@@ -1,3 +1,4 @@
+#include <kunlun/k200.h>
 #include "ggml.h"
 #include "ggml-backend.h"
 #include "ggml-alloc.h"
@@ -6,6 +7,8 @@
 #include <cstring>
 #include <vector>
 int main(int argc,char **argv) {
+    kunlun::OptionScope sweep([](const char * key) -> const char * { return std::getenv(key); });
+
     setenv("GGML_KUNLUN_GET_ROWS_F32","1",1);ggml_backend_load_all();
     auto *d=ggml_backend_dev_by_name(argc>1&&std::atoi(argv[1])==1?"KUNLUN1":"KUNLUN0");GGML_ASSERT(d);
     auto *backend=ggml_backend_dev_init(d,nullptr);GGML_ASSERT(backend);

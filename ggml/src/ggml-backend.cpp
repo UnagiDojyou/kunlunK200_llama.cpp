@@ -1,3 +1,5 @@
+#include "ggml-kunlun.h"
+#include <atomic>
 #include "k200-diag.h"
 // Note: porting this file to C++ is a work in progress
 
@@ -2128,7 +2130,7 @@ bool ggml_backend_sched_alloc_graph(ggml_backend_sched_t sched, struct ggml_cgra
     sched->cur_copy = sched->next_copy;
     sched->next_copy = (sched->next_copy + 1) % sched->n_copies;
 
-    const char * trace = ggml_backend_is_meta(sched->backends[0]) ? getenv("GGML_KUNLUN_GRAPH_TIMING") : nullptr;
+    const char * trace = ggml_backend_is_meta(sched->backends[0]) ? ggml_kunlun_option("GGML_KUNLUN_GRAPH_TIMING") : nullptr;
     const bool timing = trace && strcmp(trace, "1") == 0;
     const int64_t start = timing ? ggml_time_us() : 0;
     ggml_backend_sched_split_graph(sched, graph);
@@ -2666,4 +2668,12 @@ static ggml_backend_buffer_type_t ggml_backend_cpu_buffer_from_ptr_type(void) {
 ggml_backend_buffer_t ggml_backend_cpu_buffer_from_ptr(void * ptr, size_t size) {
     GGML_ASSERT((uintptr_t)ptr % TENSOR_ALIGNMENT == 0 && "buffer pointer must be aligned");
     return ggml_backend_buffer_init(ggml_backend_cpu_buffer_from_ptr_type(), ggml_backend_cpu_buffer_from_ptr_i, ptr, size);
+}
+
+static std::atomic<const ggml_kunlun_hooks *> kunlun_hooks{nullptr};
+void ggml_kunlun_set_hooks(const ggml_kunlun_hooks * hooks) { kunlun_hooks.store(hooks); }
+const ggml_kunlun_hooks * ggml_kunlun_get_hooks() { return kunlun_hooks.load(); }
+const char * ggml_kunlun_option(const char * name) {
+    auto * hooks = ggml_kunlun_get_hooks();
+    return hooks ? hooks->option(name) : nullptr;
 }

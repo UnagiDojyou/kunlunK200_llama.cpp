@@ -1,3 +1,4 @@
+#include "ggml-kunlun.h"
 #include "llama.h"
 
 #include "llama-impl.h"
@@ -167,14 +168,14 @@ static bool llama_prepare_tensor_devices(llama_model * model, ggml_backend_dev_t
             return false;
         }
         for (const char * name : {"GGML_KUNLUN_TENSOR_PARALLEL", "GGML_KUNLUN_TP_FFN", "GGML_KUNLUN_TP_ATTENTION"}) {
-            const char * value = std::getenv(name);
+            const char * value = ggml_kunlun_option(name);
             if (value && std::strcmp(value, "1")) {
                 LLAMA_LOG_ERROR("%s: Kunlun Tensor Split requires %s=1\n", __func__, name);
                 return false;
             }
         }
-        const char * group = std::getenv("GGML_KUNLUN_TP_GROUP");
-        const char * quant = std::getenv("GGML_KUNLUN_TP_QUANT");
+        const char * group = ggml_kunlun_option("GGML_KUNLUN_TP_GROUP");
+        const char * quant = ggml_kunlun_option("GGML_KUNLUN_TP_QUANT");
         if ((group && !std::strcmp(group, "0")) || (quant && std::strcmp(quant, "global"))) {
             LLAMA_LOG_ERROR("%s: Kunlun Tensor Split requires grouped execution and GLOBAL Q4 quantization\n", __func__);
             return false;

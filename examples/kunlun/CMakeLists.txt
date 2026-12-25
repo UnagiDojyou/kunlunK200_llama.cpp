@@ -16,13 +16,13 @@ add_executable(kunlun-attention-test attention-test.cpp)
 target_link_libraries(kunlun-attention-test PRIVATE llama ggml)
 
 add_executable(kunlun-flash-decoding-bench flash-decoding-bench.cpp)
-target_link_libraries(kunlun-flash-decoding-bench PRIVATE llama ggml ggml-base ${CMAKE_DL_LIBS})
+target_link_libraries(kunlun-flash-decoding-bench PRIVATE llama ggml ggml-base ${CMAKE_DL_LIBS} KunlunK200::kunlunk200)
 
 add_executable(kunlun-kv-max-bench kv-max-bench.cpp)
-target_link_libraries(kunlun-kv-max-bench PRIVATE llama ggml ggml-base ${CMAKE_DL_LIBS})
+target_link_libraries(kunlun-kv-max-bench PRIVATE llama ggml ggml-base ${CMAKE_DL_LIBS} KunlunK200::kunlunk200)
 
 add_executable(kunlun-activation-share-test activation-share-test.cpp)
-target_link_libraries(kunlun-activation-share-test PRIVATE ggml ggml-base)
+target_link_libraries(kunlun-activation-share-test PRIVATE ggml ggml-base KunlunK200::kunlunk200)
 
 # Standalone numerical diagnostic, never used in normal inference.
 if(NOT TARGET KunlunK200::kunlunk200)
@@ -32,15 +32,27 @@ add_executable(kunlun-swiglu-numerics swiglu-numerics.cpp)
 target_link_libraries(kunlun-swiglu-numerics PRIVATE ggml ggml-base KunlunK200::kunlunk200)
 
 add_executable(kunlun-q6-policy-test q6-policy-test.cpp)
-target_link_libraries(kunlun-q6-policy-test PRIVATE ggml ggml-base)
+target_link_libraries(kunlun-q6-policy-test PRIVATE ggml ggml-base KunlunK200::kunlunk200)
 
 add_executable(kunlun-get-rows-inactive-test get-rows-inactive-test.cpp)
 target_link_libraries(kunlun-get-rows-inactive-test PRIVATE ggml ggml-base)
 add_executable(kunlun-get-rows-policy-test get-rows-policy-test.cpp)
-target_link_libraries(kunlun-get-rows-policy-test PRIVATE ggml ggml-base)
+target_link_libraries(kunlun-get-rows-policy-test PRIVATE ggml ggml-base KunlunK200::kunlunk200)
 
 add_executable(kunlun-get-rows-f32-test f32-get-rows-test.cpp)
-target_link_libraries(kunlun-get-rows-f32-test PRIVATE ggml ggml-base)
+target_link_libraries(kunlun-get-rows-f32-test PRIVATE ggml ggml-base KunlunK200::kunlunk200)
 
 add_executable(kunlun-prune-mixed-test prune-mixed-test.cpp)
-target_link_libraries(kunlun-prune-mixed-test PRIVATE llama ggml ggml-base)
+target_link_libraries(kunlun-prune-mixed-test PRIVATE llama ggml ggml-base KunlunK200::kunlunk200)
+
+if (NOT GGML_BACKEND_DL)
+    foreach(target kunlun-llm-smoke kunlun-attention-test kunlun-swiglu-test)
+        target_compile_definitions(${target} PRIVATE KUNLUN_CONFIG_TESTS)
+        target_link_libraries(${target} PRIVATE ggml-kunlun KunlunK200::kunlunk200)
+    endforeach()
+    add_executable(kunlun-config-test test-config.cpp)
+    target_link_libraries(kunlun-config-test PRIVATE ggml ggml-kunlun KunlunK200::kunlunk200)
+    if (LLAMA_BUILD_TESTS)
+        add_test(NAME kunlun-config-host COMMAND kunlun-config-test)
+    endif()
+endif()

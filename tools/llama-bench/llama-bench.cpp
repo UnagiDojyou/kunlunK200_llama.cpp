@@ -1,4 +1,8 @@
 #include "bench-main-affinity.h"
+#ifdef LLAMA_KUNLUN_BENCH
+#include <kunlun/k200.h>
+#include <memory>
+#endif
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -2376,9 +2380,23 @@ int llama_bench(int argc, char ** argv) {
             prev_inst = &inst;
         }
 
+#ifdef LLAMA_KUNLUN_BENCH
+        std::unique_ptr<kunlun::OptionScope> paired_options;
+#endif
         if (std::getenv("K200_BENCH_SEQUENCE")) {
-            const char * v=std::getenv("K200_BENCH_SWITCH");
-            if (v && (!std::strcmp(v,"GGML_KUNLUN_Q4_GATE_UP_PAIR") || !std::strcmp(v,"KUNLUN_Q4_GEMV_SUM_FAST")))setenv(v,"0",1);
+            const char * v = std::getenv("K200_BENCH_SWITCH");
+            if (v && (!std::strcmp(v, "GGML_KUNLUN_Q4_GATE_UP_PAIR") || !std::strcmp(v, "KUNLUN_Q4_GEMV_SUM_FAST"))) {
+#ifdef LLAMA_KUNLUN_BENCH
+                // Only these execution switches are mutable in the paired benchmark.
+                paired_options.reset(new kunlun::OptionScope([](const char * key) {
+                    if (!std::strcmp(key, "GGML_KUNLUN_Q4_GATE_UP_PAIR") || !std::strcmp(key, "KUNLUN_Q4_GEMV_SUM_FAST")) {
+                        return static_cast<const char *>(std::getenv(key));
+                    }
+                    return kunlun::process_option(key);
+                }));
+#endif
+                setenv(v, "0", 1);
+            }
         }
         llama_context * ctx = llama_init_from_model(lmodel, cparams);
         if (ctx == NULL) {

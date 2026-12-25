@@ -77,13 +77,13 @@ static bool trace_op(ggml_tensor * node,bool ask,void * opaque) {
     }
     auto & v=trace.values[key];++v.calls;v.ms+=ms;return true;
 }
-static int smoke_run(int argc,char **argv) {
+static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
     if(argc<3){std::fprintf(stderr,"usage: %s model.gguf cpu|none|layer|row [positions] [logits.bin] [device]\n",argv[0]);return 2;}
     const char *mode=argv[2];bool cpu=std::strcmp(mode,"cpu")==0;
     if(!cpu && std::strcmp(mode,"none") && std::strcmp(mode,"layer") && std::strcmp(mode,"row"))return 2;
     int predict=argc>3?std::atoi(argv[3]):8,device=argc>5?std::atoi(argv[5]):0;
     if(predict<1 || predict>8192 || device<0 || device>1 || (std::strcmp(mode,"none") && device))return 2;
-    auto start=Clock::now();llama_backend_init();double backend_ms=elapsed(start);
+    auto start=Clock::now();if (!shared_runtime) llama_backend_init();double backend_ms=elapsed(start);
     ggml_backend_dev_t devices[3]={nullptr,nullptr,nullptr};
     if(!cpu){
         devices[0]=ggml_backend_dev_by_name(device?"KUNLUN1":"KUNLUN0");if(!devices[0])return 1;
@@ -261,11 +261,39 @@ static int smoke_run(int argc,char **argv) {
     if(task_set)std::fprintf(stderr,"K200CASE_END id=%s\n",task.id.c_str());
     } // prompt set; each trial above clears KV before PP
     setenv("K200_PROFILE_PHASE","cleanup",1);
-    llama_batch_ext_free(batch);llama_free(ctx);llama_model_free(model);llama_backend_free();
+    llama_batch_ext_free(batch);llama_free(ctx);llama_model_free(model);if (!shared_runtime) llama_backend_free();
     return 0;
 }
 
+#ifdef KUNLUN_CONFIG_TESTS
+#include "../../ggml/src/ggml-kunlun/config.h"
+
+// Same backend and PD for both loads. Compare the full dumps with isolated runs.
+static int reload_pair(char ** argv, bool first_w8) {
+    llama_backend_init();
+    int rc = 0;
+    for (bool w8 : {first_w8, !first_w8}) {
+        ggml_kunlun::Config config;
+        config.weights = kunlun::WeightConfig{};
+        config.weights.pp_w8 = w8;
+        ggml_kunlun::ConfigScope scope(config);
+        std::string path = std::string(argv[4]) + (w8 ? ".w8" : ".v7");
+        char mode[] = "none";
+        char * args[] = {argv[0], argv[1], mode, argv[3], &path[0], nullptr};
+        std::fprintf(stderr,"K200RELOAD profile=%s device=KUNLUN0\n", w8 ? "w8" : "v7");
+        rc = smoke_run(5,args,true);
+        if (rc) break;
+    }
+    llama_backend_free();
+    return rc;
+}
+#endif
+
 int main(int argc,char **argv) {
+#ifdef KUNLUN_CONFIG_TESTS
+    if (argc == 5 && !std::strcmp(argv[2],"w8-v7")) return reload_pair(argv,true);
+    if (argc == 5 && !std::strcmp(argv[2],"v7-w8")) return reload_pair(argv,false);
+#endif
     int reloads=setting("K200_MODEL_RELOADS",1);
     for(int i=0;i<reloads;++i) {
         std::fprintf(stderr,"K200RELOAD index=%d\n",i);

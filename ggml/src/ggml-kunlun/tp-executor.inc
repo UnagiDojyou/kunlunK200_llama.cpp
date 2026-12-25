@@ -1,16 +1,10 @@
 // Called only by Meta. All borrowed graph and tensor pointers expire on return.
-bool tp_enabled() {
-    const char * s = kunlun_default_on("GGML_KUNLUN_TENSOR_PARALLEL");
-    return s && !std::strcmp(s,"1");
-}
+bool tp_enabled() { return current().backend.tp; }
 bool tp_trace() {
-    const char * s = std::getenv("GGML_KUNLUN_TP_TRACE");
+    const char * s = kunlun::execution_option("GGML_KUNLUN_TP_TRACE");
     return s && !std::strcmp(s,"1");
 }
-bool tp_group_enabled() {
-    const char * s=std::getenv("GGML_KUNLUN_TP_GROUP");
-    return !s || std::strcmp(s,"0");
-}
+bool tp_group_enabled() { return current().backend.tp_group; }
 bool tp_use_child_probe(ggml_backend_dev_t) { return tp_enabled(); }
 
 bool tp_span(const ggml_tensor * t, int id) {
@@ -205,7 +199,7 @@ struct TPProfSlot {
     }
     struct Dumper {
         ~Dumper() {
-            if (!std::getenv("TP_PROF")) return;
+            if (!kunlun::execution_option("TP_PROF")) return;
             for (int k = 0; k < N; ++k) if (cnt(k))
                 std::fprintf(stderr, "[TP_PROF] %-14s cnt=%6lld avg=%8.1fus total=%8.2fms\n",
                              name(k), (long long)cnt(k), ns(k)/1000.0/cnt(k), ns(k)/1e6);
@@ -213,7 +207,7 @@ struct TPProfSlot {
     };
     int slot; int64_t t0;
     static int64_t now() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-    TPProfSlot(int k) : slot(std::getenv("TP_PROF") ? k : -1), t0(slot >= 0 ? now() : 0) { static Dumper d; (void)d; }
+    TPProfSlot(int k) : slot(kunlun::execution_option("TP_PROF") ? k : -1), t0(slot >= 0 ? now() : 0) { static Dumper d; (void)d; }
     ~TPProfSlot() { if (slot >= 0) { ns(slot) += now() - t0; ++cnt(slot); } }
 };
 struct TPGroupExecutor {
@@ -230,7 +224,7 @@ struct TPGroupExecutor {
     bool pending[2]={};
     kunlun::M1DecodeWorkspace m1[2];
     kunlun::TPV7Prefill pp[2];
-    const char *pp_env = std::getenv("KUNLUN_TP_PP");
+    const char *pp_env = kunlun::execution_option("KUNLUN_TP_PP");
     const bool v7pp = !pp_env || std::strcmp(pp_env, "0") != 0;
     const void * m1_q8_data[2] = {};
     int m1_q8_n[2] = {};
@@ -319,7 +313,7 @@ bool tp_m1_sum_input(const ggml_tensor * t, int64_t shard_k, const char * suffix
 }
 
 static bool tp_v7_opt(const char *name) {
-    const char *v = std::getenv(name);
+    const char *v = kunlun::execution_option(name);
     return !v || std::strcmp(v, "0") != 0;
 }
 bool tp_sum_flag(const char * name) {
@@ -366,7 +360,7 @@ bool tp_allreduce_impl(void * opaque,ggml_tensor ** t,bool group_complete) {
         kunlun::tp_wo_sum_sync_peer : kunlun::peer_completed;
     if (group_complete && (wo || down) && bytes == 4096 * sizeof(float) &&
         (uintptr_t)t[0]->data % 64 == 0 && (uintptr_t)t[1]->data % 64 == 0) {
-        const char * m1f = std::getenv("KUNLUN_M1_FAST");
+        const char * m1f = kunlun::execution_option("KUNLUN_M1_FAST");
         if (!m1f || std::strcmp(m1f, "0") != 0) {
             void * recv0 = kunlun::m1_peer_recv_buffer(g->m1[0], 0);
             void * recv1 = kunlun::m1_peer_recv_buffer(g->m1[1], 1);
@@ -545,7 +539,7 @@ int tp_elementwise_execute(TPGroupExecutor * g, ggml_tensor ** t, const TPShardD
     if ((op != GGML_OP_ADD && op != GGML_OP_MUL && op != GGML_OP_RMS_NORM) || t[1]->op != op ||
         shard.meta.split_state->axis != GGML_BACKEND_SPLIT_AXIS_MIRRORED) return 0;
     if (!tp_ew_flag("GGML_KUNLUN_TP_ELEMENTWISE") || tp_serial()) return 0;
-    const char * rms=std::getenv("GGML_KUNLUN_TP_RMS");
+    const char * rms=kunlun::execution_option("GGML_KUNLUN_TP_RMS");
     if (op == GGML_OP_RMS_NORM && rms && std::strcmp(rms,"0")==0) return 0;
     const kunlun::ElementwiseSubmitOptions options{
         tp_ew_flag("GGML_KUNLUN_TP_EW_INPLACE"),tp_ew_flag("GGML_KUNLUN_TP_EW_RMS_QUEUE")};
@@ -615,7 +609,7 @@ int tp_kv_update(TPGroupExecutor * g, ggml_tensor ** t, const TPShardDescriptor 
     if (t[0]->op!=GGML_OP_SET_ROWS || t[1]->op!=GGML_OP_SET_ROWS ||
         shard.meta.split_state->axis!=GGML_BACKEND_SPLIT_AXIS_0) return 0;
     const char * flag=kunlun_default_on("GGML_KUNLUN_TP_KV_UPDATE");
-    const char * mode=std::getenv("GGML_KUNLUN_SET_ROWS");
+    const char * mode=kunlun::execution_option("GGML_KUNLUN_SET_ROWS");
     if (!flag || std::strcmp(flag,"1") || (mode && !std::strcmp(mode,"legacy")) || tp_serial()) return 0;
     const auto * logical=shard.meta.logical;
     const auto * index=logical->src[1];
@@ -721,7 +715,7 @@ int tp_q6_output_pair(TPGroupExecutor * g, const ggml_backend_meta_node_descript
         const size_t offset = (uintptr_t)packed->data - (uintptr_t)buffer->base;
         if (weights[pd]->info().payload_bytes > buffer->size - offset) return 0;
     }
-    const char * flag = std::getenv("GGML_KUNLUN_TP_OUTPUT_DIAG");
+    const char * flag = kunlun::execution_option("GGML_KUNLUN_TP_OUTPUT_DIAG");
     const bool diagnostic = flag && std::strcmp(flag,"1") == 0;
     kunlun::Q6KPairTiming timing{};
     K200_DIAG_SCOPE(head_diag,"tp.head","2PD",y->name,64000);
@@ -832,6 +826,7 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
     std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
     auto * g=(TPGroupExecutor *)opaque;
     if (!g || !graphs || !descriptors) return GGML_STATUS_FAILED;
+    ggml_kunlun::ConfigScope bind(g->contexts[0]->config);
     if (!g->drain()) GGML_ABORT("KUNLUN TP: entry drain failed; buffers cannot be reused");
     TPProfSlot prof_grp(5);
     ++g->invocation;
@@ -920,8 +915,8 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
     ++g->groups;
     const char * gate_glu=kunlun_default_on("GGML_KUNLUN_TP_GATE_GLU");
     const bool fuse_gate_glu=gate_glu && std::strcmp(gate_glu,"1")==0 && !tp_serial() && tp_ffn_enabled();
-    const char * rms_mode=std::getenv("KUNLUN_RMS_NORM");
-    const char * tp_rms=std::getenv("GGML_KUNLUN_TP_RMS");
+    const char * rms_mode=kunlun::execution_option("KUNLUN_RMS_NORM");
+    const char * tp_rms=kunlun::execution_option("GGML_KUNLUN_TP_RMS");
     const bool ew_chain=tp_ew_flag("GGML_KUNLUN_TP_EW_CHAIN") &&
         tp_ew_flag("GGML_KUNLUN_TP_EW_INPLACE") && tp_ew_flag("GGML_KUNLUN_TP_EW_RMS_QUEUE") &&
         tp_ew_flag("GGML_KUNLUN_TP_ELEMENTWISE") && !tp_serial() &&

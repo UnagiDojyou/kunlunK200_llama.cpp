@@ -1,3 +1,4 @@
+#include <kunlun/k200.h>
 #include "llama.h"
 #include "ggml-backend.h"
 #include <algorithm>
@@ -9,6 +10,8 @@
 #include <vector>
 static void need(bool ok,const char *message) { if(!ok){std::fprintf(stderr,"HOST_TEST_ERROR %s\n",message);std::exit(2);} }
 int main(int argc,char **argv) {
+    kunlun::OptionScope sweep([](const char * key) -> const char * { return std::getenv(key); });
+
     need(argc==4,"model embedding_offset output");llama_backend_init();
     ggml_backend_dev_t devices[]={ggml_backend_dev_by_name("KUNLUN0"),nullptr};need(devices[0],"KUNLUN0");
     auto mp=llama_model_default_params();mp.devices=devices;mp.n_gpu_layers=99;mp.split_mode=LLAMA_SPLIT_MODE_NONE;

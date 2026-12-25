@@ -1,5 +1,5 @@
 bool tp_attention_enabled() {
-    const char * flag=kunlun_default_on("GGML_KUNLUN_TP_ATTENTION");
+    const char * flag=option("GGML_KUNLUN_TP_ATTENTION");
     return tp_ffn_enabled() && flag && !std::strcmp(flag,"1");
 }
 bool tp_attention_supported(const ggml_tensor * t) {
@@ -59,9 +59,9 @@ int tp_attention_execute(TPGroupExecutor * g,ggml_tensor ** t) {
             return 1;
         }
     }
-    const char *global_max=std::getenv("GGML_KUNLUN_TP_FA_GLOBAL_MAX");
+    const char *global_max=kunlun::execution_option("GGML_KUNLUN_TP_FA_GLOBAL_MAX");
     const bool shared=!rope && global_max && !std::strcmp(global_max,"1");
-    int components=3;const char *ablation=std::getenv("KUNLUN_TP_FA_MAX_COMPONENT");
+    int components=3;const char *ablation=kunlun::execution_option("KUNLUN_TP_FA_MAX_COMPONENT");
     if(shared && ablation){if(!std::strcmp(ablation,"k"))components=1;else if(!std::strcmp(ablation,"v"))components=2;else return -1;}
     uint64_t begin=tp_now(),submit[2],done[2];bool ok=true;
     auto complete=[&](int d){K200_DIAG_SCOPE(complete_diag,"tp.attn","complete",t[0]->name,0,d);uint64_t wait_begin=tp_now();select(d);if(rope)kunlun::attention_rope_complete(g->contexts[d]->attention,d);else kunlun::flash_attention_complete(g->contexts[d]->attention,d);g->pending[d]=false;done[d]=tp_now();g->contexts[0]->tp_profile.attention_wait_ns[d]+=done[d]-wait_begin;};

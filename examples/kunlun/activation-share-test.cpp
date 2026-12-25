@@ -1,3 +1,4 @@
+#include <kunlun/k200.h>
 #include "ggml.h"
 #include "ggml-backend.h"
 #include "ggml-alloc.h"
@@ -60,6 +61,8 @@ static std::vector<float> run(int pd,int m,int kind,bool share,bool row) {
     ggml_backend_buffer_free(wb);ggml_backend_buffer_free(buf);ggml_free(wc);ggml_free(ctx);ggml_backend_free(backend);return all;
 }
 int main(int argc,char **argv) {
+    kunlun::OptionScope sweep([](const char * key) -> const char * { return std::getenv(key); });
+
     GGML_ASSERT(argc==2);int pd=std::atoi(argv[1]);GGML_ASSERT(pd>=0&&pd<2);
     setenv("GGML_KUNLUN_COMMON_Q4","1",1);ggml_backend_load_all();
     for(bool row:{false,true})for(int m:{1,9,129})for(int kind:{0,1,2,3}) {

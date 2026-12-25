@@ -1,3 +1,6 @@
+#ifdef KUNLUN_CONFIG_TESTS
+#include "../../ggml/src/ggml-kunlun/config.h"
+#endif
 #include "ggml.h"
 #include "ggml-backend.h"
 #include "ggml-alloc.h"
@@ -46,7 +49,13 @@ static std::vector<std::vector<float>> evaluate(ggml_backend_dev_t device,int d,
 }
 // A 2D projection with a viewed activation remains the existing dense path.
 static std::vector<float> linear_view(ggml_backend_dev_t device,ggml_type type,const char *attention) {
+#ifdef KUNLUN_CONFIG_TESTS
+ ggml_kunlun::Config cfg;
+ cfg.backend.attention = std::strcmp(attention,"0") != 0;
+ ggml_kunlun::ConfigScope scope(cfg);
+#else
  setenv("GGML_KUNLUN_ATTENTION",attention,1);
+#endif
  auto backend=ggml_backend_dev_init(device,nullptr);GGML_ASSERT(backend);
  auto *ctx=ggml_init({128*1024,nullptr,true});
  auto *w=ggml_new_tensor_2d(ctx,type,128,32);
@@ -81,9 +90,23 @@ int main(int argc,char **argv){
  auto *ctx=ggml_init({128*1024,nullptr,true});auto *a=ggml_new_tensor_4d(ctx,GGML_TYPE_F16,64,257,4,1),*b=ggml_new_tensor_4d(ctx,GGML_TYPE_F32,64,3,32,1);
  auto *mm=ggml_mul_mat(ctx,a,b);GGML_ASSERT(ggml_backend_dev_supports_op(gpu,mm));a->nb[0]=4;GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,mm));a->nb[0]=2;
  auto *soft=ggml_soft_max_ext(ctx,mm,nullptr,.125f,0);GGML_ASSERT(ggml_backend_dev_supports_op(gpu,soft));ggml_soft_max_add_sinks(soft,ggml_new_tensor_1d(ctx,GGML_TYPE_F32,32));GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,soft));
+#ifdef KUNLUN_CONFIG_TESTS
+ {
+    ggml_kunlun::Config cfg;
+    cfg.backend.attention_tg = true;
+    ggml_kunlun::ConfigScope scope(cfg);
+    GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,mm));
+    auto *single=ggml_new_tensor_4d(ctx,GGML_TYPE_F32,64,1,32,1);
+    GGML_ASSERT(ggml_backend_dev_supports_op(gpu,ggml_mul_mat(ctx,a,single)));
+    cfg.backend.attention = false;
+    ggml_kunlun::ConfigScope off(cfg);
+    GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,mm));
+ }
+#else
  setenv("GGML_KUNLUN_ATTENTION","tg",1);GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,mm));
  auto *single=ggml_new_tensor_4d(ctx,GGML_TYPE_F32,64,1,32,1);GGML_ASSERT(ggml_backend_dev_supports_op(gpu,ggml_mul_mat(ctx,a,single)));setenv("GGML_KUNLUN_ATTENTION","1",1);
  setenv("GGML_KUNLUN_ATTENTION","0",1);GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,mm));setenv("GGML_KUNLUN_ATTENTION","1",1);
+#endif
  // Whole-chain policy for a PP ubatch larger than the validated matrix bound.
  auto *largeq=ggml_new_tensor_4d(ctx,GGML_TYPE_F32,64,512,32,1);
  auto *largemm=ggml_mul_mat(ctx,a,largeq);
@@ -92,6 +115,12 @@ int main(int argc,char **argv){
  auto *rx=ggml_new_tensor_3d(ctx,GGML_TYPE_F32,64,32,512);
  auto *pos=ggml_new_tensor_1d(ctx,GGML_TYPE_I32,512);
  auto *rp=ggml_rope_ext(ctx,rx,pos,nullptr,64,0,2048,10000,1,0,1,32,1);
+#ifdef KUNLUN_CONFIG_TESTS
+ // Large-query CONT and RoPE are allowed only with the Flash fast path.
+ ggml_kunlun::Config no_flash;
+ no_flash.backend.flash = false;
+ ggml_kunlun::ConfigScope no_flash_scope(no_flash);
+#endif
  for(auto *t:{largemm,largesm,largecp,rp})GGML_ASSERT(!ggml_backend_dev_supports_op(gpu,t));
  ggml_free(ctx);std::printf("GGML_ATTENTION unsupported stride/sinks/disabled/large query CPU placement, read-only KV PASS\n");
 }

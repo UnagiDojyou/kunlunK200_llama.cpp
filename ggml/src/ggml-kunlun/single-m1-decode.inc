@@ -47,13 +47,10 @@ struct SingleM1GraphPlan {
     ggml_tensor * post_norm_get_rows = nullptr;
 };
 
-static bool single_m1_enabled() {
-    const char * s = std::getenv("KUNLUN_M1_FAST");
-    return !s || std::strcmp(s, "0") != 0;
-}
+static bool single_m1_enabled() { return current().backend.fast_m1; }
 
 static bool single_m1_debug() {
-    const char * s = std::getenv("KUNLUN_1PD_M1_DEBUG");
+    const char * s = kunlun::execution_option("KUNLUN_1PD_M1_DEBUG");
     return s && std::strcmp(s, "0") != 0;
 }
 
