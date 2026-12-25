@@ -1613,12 +1613,12 @@ static ggml_status tp_compute_full_graph(
                         pos_val, apn.freq_base, apn.freq_scale,
                         peer1[1], s_dn)) {
                     if (env_push_p2p) {
+                        while (attn_done[0].load(std::memory_order_acquire) < (int)li + 1) {}
+                        p2p_push(1, 1, 16384 + 64);
                         kunlun::m1_submit_attn_rfw_fast(
                             g->m1[1], 1, apn.layer_idx,
                             apn.k_cache_t[1]->data, apn.v_cache_t[1]->data, pos_val, 2048,
                             apn.scale, pbuf1[0], apn.wwo[1], seq_for((li + 1) * 2));
-                        while (attn_done[0].load(std::memory_order_acquire) < (int)li + 1) {}
-                        p2p_push(1, 1, 16384 + 64);
                     } else {
                         p2p_recv(1, 1, 16384 + 64);
                         kunlun::m1_submit_attn_rfw_fast(
@@ -1734,12 +1734,12 @@ static ggml_status tp_compute_full_graph(
                         pos_val, apn.freq_base, apn.freq_scale,
                         peer0[1], s_dn)) {
                     if (env_push_p2p) {
+                        while (attn_done[1].load(std::memory_order_acquire) < (int)li + 1) {}
+                        p2p_push(0, 1, 16384 + 64);
                         kunlun::m1_submit_attn_rfw_fast(
                             g->m1[0], 0, apn.layer_idx,
                             apn.k_cache_t[0]->data, apn.v_cache_t[0]->data, pos_val, 2048,
                             apn.scale, pbuf0[0], apn.wwo[0], seq_for((li + 1) * 2));
-                        while (attn_done[1].load(std::memory_order_acquire) < (int)li + 1) {}
-                        p2p_push(0, 1, 16384 + 64);
                         if (prof) { double t1 = now_ms(); fg_t[3] += (t1 - t0); t0 = t1; }
                     } else {
                         p2p_recv(0, 1, 16384 + 64);
