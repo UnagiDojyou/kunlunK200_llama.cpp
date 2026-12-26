@@ -6,4 +6,4 @@ The [runtime table and split matrix](../../../DEFAULTS.md) apply to this backend
 
 Use trace level 1 to compare `KUNLUN Q4 plan` counts with `KUNLUN W8 dispatch` counters per PD. `pp` and `m1` count ordinary projection calls, while `fused_pp` counts fused graph executions. A fused prefill can also leave a few M=1 projections for the ordinary executor. Level 2 adds instrumentation and may affect timing.
 
-Tests and benchmarks can install scoped execution options. Production kernels and backend code never read the test namespace. See [configuration tests](../../../examples/kunlun/CONFIGURATION.ja.md).
+Only dedicated numerical comparisons set C++ options inside a thread-local scope. The standard llama-bench tool installs no scope. Production kernels and backend code never read the test namespace. See [configuration tests](../../../examples/kunlun/CONFIGURATION.ja.md).

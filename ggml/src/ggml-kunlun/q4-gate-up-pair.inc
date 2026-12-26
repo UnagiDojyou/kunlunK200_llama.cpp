@@ -1,6 +1,5 @@
 bool gate_up_enabled() {
-    const char *s=kunlun::execution_option(kunlun::ExecutionOption::q4_gate_up_pair);
-    return common_enabled() && (!s || !std::strcmp(s,"auto") || !std::strcmp(s,"1"));
+    return common_enabled();
 }
 bool gate_up_tensor(backend_context *c,const ggml_tensor *t) {
     if(!activation_candidate(c,t) || t->type!=GGML_TYPE_F32 || t->view_src || t->src[1]->view_src ||

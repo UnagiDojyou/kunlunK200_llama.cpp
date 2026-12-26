@@ -1,4 +1,3 @@
-#include "experiment.h"
 #include <kunlun/k200.h>
 #include "ggml.h"
 #include "ggml-backend.h"
@@ -6,10 +5,10 @@
 #include <cstdlib>
 #include <initializer_list>
 int main(){
-    kunlun::OptionScope sweep(k200_experiment);
+    kunlun::OptionScope sweep;
 
- setenv("K200_TEST_GET_ROWS","1",1);ggml_backend_load_all();auto*d=ggml_backend_dev_by_name("KUNLUN0");GGML_ASSERT(d);auto*c=ggml_init({1024*1024,nullptr,true});auto*w=ggml_new_tensor_2d(c,GGML_TYPE_Q4_0,2048,32000);auto*normal=ggml_backend_buft_alloc_buffer(ggml_backend_dev_buffer_type(d),0);w->buffer=normal;
- for(int m:{1,3,128,512,513}){auto*i=ggml_new_tensor_1d(c,GGML_TYPE_I32,m);auto*y=ggml_get_rows(c,w,i);GGML_ASSERT(ggml_backend_dev_supports_op(d,y)==(m<=512));setenv("K200_TEST_GET_ROWS","0",1);GGML_ASSERT(!ggml_backend_dev_supports_op(d,y));unsetenv("K200_TEST_GET_ROWS");GGML_ASSERT(ggml_backend_dev_supports_op(d,y)==(m<=512));setenv("K200_TEST_GET_ROWS","1",1);}
+ kunlun::OptionScope::set(kunlun::ExecutionOption::get_rows, "1");ggml_backend_load_all();auto*d=ggml_backend_dev_by_name("KUNLUN0");GGML_ASSERT(d);auto*c=ggml_init({1024*1024,nullptr,true});auto*w=ggml_new_tensor_2d(c,GGML_TYPE_Q4_0,2048,32000);auto*normal=ggml_backend_buft_alloc_buffer(ggml_backend_dev_buffer_type(d),0);w->buffer=normal;
+ for(int m:{1,3,128,512,513}){auto*i=ggml_new_tensor_1d(c,GGML_TYPE_I32,m);auto*y=ggml_get_rows(c,w,i);GGML_ASSERT(ggml_backend_dev_supports_op(d,y)==(m<=512));kunlun::OptionScope::set(kunlun::ExecutionOption::get_rows, "0");GGML_ASSERT(!ggml_backend_dev_supports_op(d,y));kunlun::OptionScope::set(kunlun::ExecutionOption::get_rows, nullptr);GGML_ASSERT(ggml_backend_dev_supports_op(d,y)==(m<=512));kunlun::OptionScope::set(kunlun::ExecutionOption::get_rows, "1");}
  auto*i=ggml_new_tensor_1d(c,GGML_TYPE_I32,128);auto*y=ggml_get_rows(c,w,i);auto saved=i->nb[0];i->nb[0]=8;GGML_ASSERT(!ggml_backend_dev_supports_op(d,y));i->nb[0]=saved;y->nb[1]+=4;GGML_ASSERT(!ggml_backend_dev_supports_op(d,y));y=ggml_get_rows(c,w,i);
  auto*v=ggml_view_2d(c,w,2048,32000,w->nb[1],0);GGML_ASSERT(!ggml_backend_dev_supports_op(d,ggml_get_rows(c,v,i)));auto*other=ggml_new_tensor_2d(c,GGML_TYPE_F16,2048,32000);GGML_ASSERT(!ggml_backend_dev_supports_op(d,ggml_get_rows(c,other,i)));
  auto*cpu=ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);auto*cb=ggml_backend_buft_alloc_buffer(ggml_backend_dev_buffer_type(cpu),0);w->buffer=cb;GGML_ASSERT(!ggml_backend_dev_supports_op(d,y));w->buffer=normal;ggml_backend_buffer_free(cb);

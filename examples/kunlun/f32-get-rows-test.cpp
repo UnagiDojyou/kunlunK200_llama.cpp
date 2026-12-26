@@ -1,4 +1,3 @@
-#include "experiment.h"
 #include <kunlun/k200.h>
 #include "ggml.h"
 #include "ggml-backend.h"
@@ -8,9 +7,9 @@
 #include <cstring>
 #include <vector>
 int main(int argc,char **argv) {
-    kunlun::OptionScope sweep(k200_experiment);
+    kunlun::OptionScope sweep;
 
-    setenv("K200_TEST_GET_ROWS_F32","1",1);ggml_backend_load_all();
+    kunlun::OptionScope::set(kunlun::ExecutionOption::get_rows_f32, "1");ggml_backend_load_all();
     auto *d=ggml_backend_dev_by_name(argc>1&&std::atoi(argv[1])==1?"KUNLUN1":"KUNLUN0");GGML_ASSERT(d);
     auto *backend=ggml_backend_dev_init(d,nullptr);GGML_ASSERT(backend);
     auto *c=ggml_init({4*1024*1024,nullptr,true});
@@ -18,13 +17,13 @@ int main(int argc,char **argv) {
     for(int m:{1,3,128,512,513}) {
         auto *i=ggml_new_tensor_1d(c,GGML_TYPE_I32,m);auto *y=ggml_get_rows(c,x,i);
         GGML_ASSERT(ggml_backend_dev_supports_op(d,y)==(m<=512));
-        setenv("K200_TEST_GET_ROWS_F32","0",1);GGML_ASSERT(!ggml_backend_dev_supports_op(d,y));
-        unsetenv("K200_TEST_GET_ROWS_F32");GGML_ASSERT(ggml_backend_dev_supports_op(d,y)==(m<=512));
-        setenv("K200_TEST_GET_ROWS_F32","invalid",1);GGML_ASSERT(!ggml_backend_dev_supports_op(d,y));
-        setenv("K200_TEST_GET_ROWS_F32","1",1);
+        kunlun::OptionScope::set(kunlun::ExecutionOption::get_rows_f32, "0");GGML_ASSERT(!ggml_backend_dev_supports_op(d,y));
+        kunlun::OptionScope::set(kunlun::ExecutionOption::get_rows_f32, nullptr);GGML_ASSERT(ggml_backend_dev_supports_op(d,y)==(m<=512));
+        kunlun::OptionScope::set(kunlun::ExecutionOption::get_rows_f32, "invalid");GGML_ASSERT(!ggml_backend_dev_supports_op(d,y));
+        kunlun::OptionScope::set(kunlun::ExecutionOption::get_rows_f32, "1");
     }
     auto *i=ggml_new_tensor_1d(c,GGML_TYPE_I32,3);auto *y=ggml_get_rows(c,x,i);
-    setenv("K200_TEST_GET_ROWS","0",1);GGML_ASSERT(ggml_backend_dev_supports_op(d,y));
+    kunlun::OptionScope::set(kunlun::ExecutionOption::get_rows, "0");GGML_ASSERT(ggml_backend_dev_supports_op(d,y));
     auto saved=i->nb[0];i->nb[0]=8;GGML_ASSERT(!ggml_backend_dev_supports_op(d,y));i->nb[0]=saved;
     y->nb[1]+=4;GGML_ASSERT(!ggml_backend_dev_supports_op(d,y));y->nb[1]-=4;
     auto *v=ggml_view_2d(c,x,2048,128,x->nb[1],0);GGML_ASSERT(!ggml_backend_dev_supports_op(d,ggml_get_rows(c,v,i)));

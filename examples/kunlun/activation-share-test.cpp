@@ -1,4 +1,3 @@
-#include "experiment.h"
 #include <kunlun/k200.h>
 #include "ggml.h"
 #include "ggml-backend.h"
@@ -10,7 +9,7 @@
 #include <algorithm>
 
 static std::vector<float> run(int pd,int m,int kind,bool share,bool row) {
-    setenv("K200_TEST_Q4_ACT_SHARE",share?"1":"0",1);
+    kunlun::OptionScope::set(kunlun::ExecutionOption::q4_act_share, share?"1":"0");
     auto * backend=ggml_backend_init_by_name(pd?"KUNLUN1":"KUNLUN0",nullptr);GGML_ASSERT(backend);
     auto * ctx=ggml_init({2*1024*1024,nullptr,true});GGML_ASSERT(ctx);
     auto * wc=ggml_init({1024*1024,nullptr,true});GGML_ASSERT(wc);
@@ -62,7 +61,7 @@ static std::vector<float> run(int pd,int m,int kind,bool share,bool row) {
     ggml_backend_buffer_free(wb);ggml_backend_buffer_free(buf);ggml_free(wc);ggml_free(ctx);ggml_backend_free(backend);return all;
 }
 int main(int argc,char **argv) {
-    kunlun::OptionScope sweep(k200_experiment);
+    kunlun::OptionScope sweep;
 
     GGML_ASSERT(argc==2);int pd=std::atoi(argv[1]);GGML_ASSERT(pd>=0&&pd<2);
     ggml_backend_load_all();

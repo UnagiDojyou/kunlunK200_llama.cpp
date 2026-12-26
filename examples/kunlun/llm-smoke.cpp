@@ -292,9 +292,7 @@ static int reload_pair(char ** argv, bool first_w8) {
 
 int main(int argc,char **argv) {
 #ifdef KUNLUN_CONFIG_TESTS
-    kunlun::OptionScope phase([](kunlun::ExecutionOption key) -> const char * {
-        return key == kunlun::ExecutionOption::profile_phase ? std::getenv("K200_TEST_PROFILE_PHASE") : nullptr;
-    });
+    kunlun::OptionScope phase([]() -> const char * { return std::getenv("K200_TEST_PROFILE_PHASE"); });
     if (argc == 5 && !std::strcmp(argv[2],"w8-v7")) return reload_pair(argv,true);
     if (argc == 5 && !std::strcmp(argv[2],"v7-w8")) return reload_pair(argv,false);
 #endif

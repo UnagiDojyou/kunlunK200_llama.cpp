@@ -41,9 +41,8 @@ static std::vector<float> evaluate(ggml_backend_dev_t dev,ggml_type type,int w,i
 int main(int argc,char **argv) {
 #ifdef KUNLUN_CONFIG_TESTS
     // The strict FP32 reference exercises the CL kernel.
-    kunlun::OptionScope precision([](kunlun::ExecutionOption key) -> const char * {
-        return key == kunlun::ExecutionOption::xdnn_swiglu ? "0" : nullptr;
-    });
+    kunlun::OptionScope precision;
+    kunlun::OptionScope::set(kunlun::ExecutionOption::xdnn_swiglu, "0");
 #endif
     int pd=argc>1?std::atoi(argv[1]):0;GGML_ASSERT(pd==0 || pd==1);
     ggml_backend_load_all();char name[32];std::snprintf(name,sizeof(name),"KUNLUN%d",pd);

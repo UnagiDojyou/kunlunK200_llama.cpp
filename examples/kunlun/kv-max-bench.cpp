@@ -1,4 +1,3 @@
-#include "experiment.h"
 #include <kunlun/k200.h>
 #include "llama.h"
 #include "ggml-backend.h"
@@ -148,7 +147,7 @@ static int smoke_run(int argc,char **argv) {
     for(size_t first=0;first<raw.size();){size_t end=raw.find(',',first);if(end==std::string::npos)end=raw.size();modes.push_back(raw.substr(first,end-first));first=end+1;}
     int repeats=setting("K200_TEST_REPEATS",3),nv=llama_vocab_n_tokens(vocab);
     for(size_t length:lengths){
-        tokens.assign(all_tokens.begin(),all_tokens.begin()+length);llama_memory_clear(llama_get_memory(ctx),true);setenv("K200_TEST_FLASH_KV_MAX","legacy",1);
+        tokens.assign(all_tokens.begin(),all_tokens.begin()+length);llama_memory_clear(llama_get_memory(ctx),true);kunlun::OptionScope::set(kunlun::ExecutionOption::flash_kv_max, "legacy");
         float *logits=nullptr;double pp_ms=0;
         for(size_t pos=0;pos<tokens.size();){int count=std::min<size_t>(cp.n_batch,tokens.size()-pos);start=Clock::now();logits=process(tokens.data()+pos,count,pos);pp_ms+=elapsed(start);if(!logits)return 1;pos+=count;}
         std::vector<float> initial(logits,logits+nv);size_t bytes=llama_state_get_size(ctx);if(!bytes||bytes>size_t(4)*1024*1024*1024)return 1;
@@ -157,7 +156,7 @@ static int smoke_run(int argc,char **argv) {
         std::map<std::string,unsigned long long> checksums;
         for(int trial=-1;trial<repeats;++trial)for(size_t order=0;order<modes.size();++order){
             const auto &md=modes[(order+(trial+1))%modes.size()];std::string mode=md;size_t colon=md.find(':');
-            if(mode!="legacy"&&mode!="auto"&&mode!="verify")return 2;setenv("K200_TEST_FLASH_KV_MAX",mode.c_str(),1);
+            if(mode!="legacy"&&mode!="auto"&&mode!="verify")return 2;kunlun::OptionScope::set(kunlun::ExecutionOption::flash_kv_max, mode.c_str());
             llama_memory_clear(llama_get_memory(ctx),true); // Match fresh prefill padding in every mode.
             if(llama_state_set_data(ctx,state.data(),state.size())!=state.size())return 1;logits=initial.data();
             FILE *dump=nullptr;if(trial==0&&argc>4){std::string file=std::string(argv[4])+".p"+std::to_string(length)+"."+md;dump=std::fopen(file.c_str(),"wb");if(!dump)return 1;}
@@ -175,5 +174,5 @@ static int smoke_run(int argc,char **argv) {
     llama_batch_ext_free(batch);llama_free(ctx);llama_model_free(model);llama_backend_free();return 0;
 }
 int main(int argc,char **argv){
-    kunlun::OptionScope sweep(k200_experiment);
+    kunlun::OptionScope sweep([]() -> const char * { return std::getenv("K200_TEST_PROFILE_PHASE"); });
 return smoke_run(argc,argv);}

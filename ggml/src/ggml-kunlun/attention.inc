@@ -1,6 +1,3 @@
-bool large_pp_enabled() {
-    const char *mode=kunlun::execution_option(kunlun::ExecutionOption::large_pp);return !mode || std::strcmp(mode,"0")!=0;
-}
 // Follow the Q/K projection of this model, including reshape/view chains.
 static bool projection_neox(const ggml_tensor * node, int id) {
     while (node && (node->op == GGML_OP_RESHAPE || node->op == GGML_OP_VIEW ||
@@ -81,7 +78,7 @@ const char * attention_reason(const ggml_tensor *t) {
     // Softmax/CONT here would introduce new host/device round trips.
     int64_t queries=t->op==GGML_OP_MUL_MAT?t->src[1]->ne[1]:
         t->op==GGML_OP_ROPE?t->ne[2]:t->op==GGML_OP_SOFT_MAX?t->ne[1]:ggml_nrows(t);
-    if(queries>256 && !(large_pp_enabled() && flash_enabled() &&
+    if(queries>256 && !(flash_enabled() &&
         (t->op==GGML_OP_ROPE || t->op==GGML_OP_CONT)))return "query count exceeds Attention chain limit";
     if(current().backend.attention_tg && queries>1)
         return "PP CPU policy";

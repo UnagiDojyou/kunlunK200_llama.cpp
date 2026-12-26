@@ -1,4 +1,3 @@
-#include "experiment.h"
 #include <kunlun/k200.h>
 #include "ggml.h"
 #include "ggml-backend.h"
@@ -15,7 +14,6 @@ static void ensure(bool v,const char*s){if(!v)throw std::runtime_error(s);}
 static std::vector<unsigned char>get(ggml_tensor*t){std::vector<unsigned char>b(ggml_nbytes(t));ggml_backend_tensor_get(t,b.data(),0,b.size());return b;}
 static ggml_cgraph slice(ggml_cgraph*g,int first,int end){auto v=*g;v.n_nodes=end-first;v.nodes=g->nodes+first;v.n_leafs=0;v.leafs=nullptr;v.grads=nullptr;v.grad_accs=nullptr;v.uid=0;return v;}
 int main(int argc,char**argv){
-    kunlun::OptionScope sweep(k200_experiment);
 try{
  ensure(argc==5,"PD K N case");int pd=std::stoi(argv[1]),k=std::stoi(argv[2]),n=std::stoi(argv[3]);std::string name=argv[4];int m=name=="pp"?128:1;if(name=="unsupported")n=256;
  ggml_backend_load_all();auto dev=ggml_backend_dev_by_name(pd?"KUNLUN1":"KUNLUN0");ensure(dev,"device");auto backend=ggml_backend_dev_init(dev,nullptr);ensure(backend,"backend");
@@ -28,9 +26,9 @@ try{
  if(name=="inputmulti"){auto*extra=ggml_mul_mat(ctx,w0,input);out=ggml_add(ctx,glu,extra);ggml_build_forward_expand(graph,out);}
  auto*buffer=ggml_backend_alloc_ctx_tensors_from_buft(ctx,ggml_backend_dev_buffer_type(dev));ensure(buffer,"allocation");if(name=="alias")b->data=a->data;
  for(int which=0;which<2;++which){auto*w=which?w1:w0;std::vector<unsigned char>raw(ggml_nbytes(w));for(int row=0;row<n;++row)for(int block=0;block<k/32;++block){auto*p=raw.data()+((size_t)row*k/32+block)*18;uint16_t h=0x2400;std::memcpy(p,&h,2);for(int j=0;j<16;++j)p[j+2]=(row*3+block*17+j*13+which*41)&255;}ggml_backend_tensor_set(w,raw.data(),0,raw.size());}
- auto compute=[&](){if(name=="split"){auto left=slice(graph,0,1),right=slice(graph,1,ggml_graph_n_nodes(graph));ensure(ggml_backend_graph_compute(backend,&left)==GGML_STATUS_SUCCESS,"split first");ensure(ggml_backend_graph_compute(backend,&right)==GGML_STATUS_SUCCESS,"split remainder");}else ensure(ggml_backend_graph_compute(backend,graph)==GGML_STATUS_SUCCESS,"graph");};
+ auto compute=[&](bool reference){if(reference||name=="split"){auto left=slice(graph,0,1),right=slice(graph,1,ggml_graph_n_nodes(graph));ensure(ggml_backend_graph_compute(backend,&left)==GGML_STATUS_SUCCESS,"split first");ensure(ggml_backend_graph_compute(backend,&right)==GGML_STATUS_SUCCESS,"split remainder");}else ensure(ggml_backend_graph_compute(backend,graph)==GGML_STATUS_SUCCESS,"graph");};
  for(int epoch=0;epoch<2;++epoch){std::vector<float>v((size_t)k*m);for(size_t j=0;j<v.size();++j)v[j]=std::sin(j*.071f+epoch*.5f)*3;
-  setenv("K200_TEST_Q4_GATE_UP_PAIR","0",1);ggml_backend_tensor_set(x,v.data(),0,ggml_nbytes(x));compute();auto gold=get(out),ga=get(a),gb=get(b);
-  setenv("K200_TEST_Q4_GATE_UP_PAIR","1",1);ggml_backend_tensor_set(x,v.data(),0,ggml_nbytes(x));compute();ensure(get(out)==gold&&get(a)==ga&&get(b)==gb,"graph bitwise");}
+  ggml_backend_tensor_set(x,v.data(),0,ggml_nbytes(x));compute(true);auto gold=get(out),ga=get(a),gb=get(b);
+  ggml_backend_tensor_set(x,v.data(),0,ggml_nbytes(x));compute(false);ensure(get(out)==gold&&get(a)==ga&&get(b)==gb,"graph bitwise");}
  ggml_backend_buffer_free(buffer);ggml_free(ctx);ggml_backend_free(backend);std::printf("GRAPH_PASS pd=%d k=%d case=%s bitwise=1 epochs=2\n",pd,k,name.c_str());return 0;
  }catch(const std::exception&e){std::fprintf(stderr,"GRAPH_FAIL %s\n",e.what());return 1;}}

@@ -1,334 +1,303 @@
-env_var,scope,read_by,category,importance,action,documented,notes,新名称,唯一の読取元,既定値,廃止時点,試験 ID,判断,現行区分,履歴参照数,起点
-GGML_KUNLUN_ATTENTION,runtime,llama|llama-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_ATTENTION,ggml/src/ggml-kunlun/ggml-kunlun.cpp / BackendConfig::parse,1,継続,ENV HOST MATRIX,B として維持,runtime,19,v4
-GGML_KUNLUN_BASELINE,runtime,llama,バックエンド機能ゲート,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,廃止,なし,16,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_COMMON_Q4,runtime,llama|llama-test,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,13,v4
-GGML_KUNLUN_CONTEXT_TRACE,runtime,,,,,,,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,1a追加
-GGML_KUNLUN_CPU_KV,test,llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CPU_KV,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/quality-eval.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-GGML_KUNLUN_DIAGNOSTICS,runtime,llama,バックエンド機能ゲート,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-GGML_KUNLUN_FLASH,runtime,llama,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_FLASH,ggml/src/ggml-kunlun/ggml-kunlun.cpp / BackendConfig::parse,1,継続,ENV HOST MATRIX,B として維持,runtime,15,v4
-GGML_KUNLUN_GET_ROWS,runtime,llama|llama-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_GET_ROWS_F32,runtime,llama|llama-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_GRAPH_TIMING,runtime,llama,バックエンド機能ゲート,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-GGML_KUNLUN_NATIVE_Q4,runtime,llama|llama-test,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_PRUNE_INACTIVE_MIXED,runtime,llama|llama-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_Q4_ACT_SHARE,runtime,llama|llama-test,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_Q4_GATE_UP_PAIR,runtime,library|llama|library-test|llama-test,Q4/Q6行列演算,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_Q4_GATE_UP_PAIR_STATS,runtime,llama,Q4/Q6行列演算,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-GGML_KUNLUN_REQUANT_I8,runtime,llama|llama-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_ROPE,runtime,llama,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_ROPE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / BackendConfig::parse,1,継続,ENV HOST MATRIX,B として維持,runtime,17,v4
-GGML_KUNLUN_ROW_CHUNKS,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_ROW_COPY,runtime,llama,Row Split/行分割パイプライン,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,非 legacy,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_ROW_DISPATCH,runtime,library,Row Split/行分割パイプライン,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_ROW_GLU,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_ROW_NORM,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_ROW_OVERLAP,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_ROW_PAIR,runtime,library|llama,Row Split/行分割パイプライン,C,所有権統一,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_ROW_PARALLEL,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_ROW_PIPELINE,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_ROW_SPLIT,runtime,llama,Row Split/行分割パイプライン,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,両 PD,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_ROW_TRANSFER,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_SET_ROWS,runtime,llama,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,形状で選択,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_SWIGLU,runtime,llama|llama-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_SWIGLU,ggml/src/ggml-kunlun/ggml-kunlun.cpp / BackendConfig::parse,1,継続,ENV HOST MATRIX,B として維持,runtime,17,v4
-GGML_KUNLUN_SWIGLU_ABSMAX,runtime,llama,バックエンド機能ゲート,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TEACHER_TOKENS,test,llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_TEACHER_TOKENS,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/verify.sh,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-GGML_KUNLUN_TENSOR_PARALLEL,runtime,llama,バックエンド機能ゲート,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TEST_CHUNKS,test,llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CHUNKS,examples/kunlun/gemv-bench.cpp | examples/kunlun/verify.sh,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-GGML_KUNLUN_TEST_CLEAR,test,llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CLEAR,examples/kunlun/gemv-bench.cpp | examples/kunlun/verify.sh,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-GGML_KUNLUN_TEST_SPLIT_FRACTION,test,llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_SPLIT_FRACTION,examples/kunlun/gemv-bench.cpp | examples/kunlun/verify.sh,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-GGML_KUNLUN_TP_ATTENTION,runtime,library|llama,TP/PP・W8/V7・Single-PD高速化,B,所有権統一,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_DECODE_BUILD_PROBE_BATCH,runtime,,,,,,,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,1a追加
-GGML_KUNLUN_TP_DOWN_DIRECT_M1,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_DOWN_SUM_ADD,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_DOWN_SUM_COPY,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_ELEMENTWISE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_EW_CHAIN,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_EW_INPLACE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_EW_RMS_QUEUE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_FAST,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_FA_GLOBAL_MAX,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_FA_H16_KV_GROUP,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_FFN,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_GATE_GLU,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_GRAPH_PROBE_CACHE,runtime,,,,,,,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,1a追加
-GGML_KUNLUN_TP_GROUP,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_KV_MAX_OVERWRITE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_KV_MAX_PP_WRITER,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_KV_MAX_ROWS,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_KV_MAX_WRITER_REUSE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_KV_UPDATE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_MAX_FUSED,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_OUTPUT_DIAG,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-GGML_KUNLUN_TP_OUTPUT_PARALLEL,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_OUTPUT_PD0,runtime,,,,,,,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,1a追加
-GGML_KUNLUN_TP_PAIR,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_PAIR_SUM_GLU,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_PP_BUILD_PROBE_BATCH,runtime,,,,,,,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,1a追加
-GGML_KUNLUN_TP_PREFLIGHT_CACHE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_QUANT,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,global,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_QUANT_PREP,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_RMS,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_SERIAL,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_SUM_INPLACE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_SUM_READY,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_TRACE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-GGML_KUNLUN_TP_WO_GEMV,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_WO_INPUT_SHARE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_WO_PACK_ARGS,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_WO_SUM_ADD,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_WO_SUM_COPY,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_WO_SUM_FAST,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TP_WO_SYNC_COPY,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-GGML_KUNLUN_TRACE,runtime,,,,,,,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,継続,ENV HOST MATRIX,単一所有,runtime,0,1b
-GGML_KUNLUN_WEIGHT_PROFILE,runtime,,,,,,,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,継続,ENV HOST MATRIX,単一所有,runtime,0,1b
-K200_BATCH,test,,,,,,,K200_TEST_BATCH,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/test-reload.py,8,Step 1b,ENV TEST,テスト専用,test,10,1a追加
-K200_BENCH,test,library-test,その他,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_BENCH,L/tools/verify.sh,k200-bench,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_BENCH_SEQUENCE,test,,,,,,,K200_TEST_BENCH_SEQUENCE,tools/llama-bench/llama-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-K200_BENCH_SWITCH,test,,,,,,,K200_TEST_BENCH_SWITCH,tools/llama-bench/llama-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-K200_CAPTURE_GLU,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CAPTURE_GLU,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_CAPTURE_LAYER,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CAPTURE_LAYER,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,0,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_CHECK_KV_MUTATIONS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CHECK_KV_MUTATIONS,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_CHECK_KV_SHIFT,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CHECK_KV_SHIFT,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_CHECK_STATE,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CHECK_STATE,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,7,v4
-K200_CTX,test,,,,,,,K200_TEST_CTX,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/test-reload.py,256,Step 1b,ENV TEST,テスト専用,test,15,1a追加
-K200_DRIVER_SRC,build,,,,,,,K200_DRIVER_SRC,vendor/KunlunK200/setup/install.sh,$HOME/k200-src/kunlun_k200,継続,BUILD,ビルド・導入専用,build,0,1a追加
-K200_ENABLE_PROFILE,test,llama-test,その他,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_ENABLE_PROFILE,tools/kunlun-mac-dma/audit-stage.cpp | tools/kunlun-profiling/audit.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_FD_MODES,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FD_MODES,examples/kunlun/flash-decoding-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,5,v4
-K200_FLASH,test,llama-test,Attention/FlashAttention,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/quality-eval.cpp | examples/kunlun/test-reload.py,0,Step 1b,ENV TEST,テスト専用,test,15,v4
-K200_GUARD,test,library-test|llama-test,その他,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_GUARD,L/tools/verify.sh | examples/kunlun/verify.sh,k200-thermal-guard,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_IGNORE_EOS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_IGNORE_EOS,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,10,v4
-K200_INPUT_IDS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_INPUT_IDS,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | tools/kunlun-activation-sharing/measurement_cache.py | tools/kunlun-activation-sharing/test_measurement_cache.py,未設定,Step 1b,ENV TEST,テスト専用,test,15,v4
-K200_KV_MAX_MODES,test,llama-test,その他,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_KV_MAX_MODES,examples/kunlun/kv-max-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_MODEL_RELOADS,test,,,,,,,K200_TEST_MODEL_RELOADS,examples/kunlun/llm-smoke.cpp,1,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-K200_NO_DUMP,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_NO_DUMP,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_PAIR_PROBE_DIR,test,library-test,その他,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_PAIR_PROBE_DIR,L/bench/gate-up-pair-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_PP_LENGTHS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_PP_LENGTHS,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,21,v4
-K200_PROFILE_PHASE,runtime,library|llama|library-test|llama-test,その他,C,所有権統一,yes,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_PROFILE_PHASE,L/bench/attention-prep-bench.cpp | L/bench/common-q4-bench.cpp | L/bench/experiment.h | L/bench/flash-bench.cpp | L/bench/flash-decode-bench.cpp | L/bench/flash-kq-api-bench.cpp | L/bench/flash-online-api-bench.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/kv-max-bench.cpp | L/bench/kv-max-contract.cpp | L/bench/native-q4-bench.cpp | examples/kunlun/experiment.h | examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | tools/kunlun-mac-dma/audit-stage.cpp | tools/kunlun-profiling/audit.cpp | tools/kunlun-profiling/head-audit.cpp | tools/kunlun-profiling/node-audit.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,1,v4
-K200_PROMPT_FILE,test,llama-test,その他,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_PROMPT_FILE,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/test-reload.py | tools/kunlun-activation-sharing/measurement_cache.py,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_QUALITY_BATCH,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_QUALITY_BATCH,examples/kunlun/quality-eval.cpp,8,Step 1b,ENV TEST,テスト専用,test,5,v4
-K200_QUALITY_CONTEXT,test,,,,,,,K200_TEST_QUALITY_CONTEXT,examples/kunlun/quality-eval.cpp,ctx_size,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-K200_QUALITY_DOCS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_QUALITY_DOCS,examples/kunlun/quality-eval.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_QUALITY_SAMPLE_STRIDE,test,,,,,,,K200_TEST_QUALITY_SAMPLE_STRIDE,examples/kunlun/quality-eval.cpp,1,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-K200_QUALITY_UBATCH,test,,,,,,,K200_TEST_QUALITY_UBATCH,examples/kunlun/quality-eval.cpp,batch_size,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-K200_REPEATS,test,,,,,,,K200_TEST_REPEATS,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,1,Step 1b,ENV TEST,テスト専用,test,15,1a追加
-K200_ROW_MAIN_ONLY,test,llama-test,Row Split/行分割パイプライン,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_ROW_MAIN_ONLY,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_SERIAL_KERNELS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_SERIAL_KERNELS,tools/kunlun-mac-dma/audit-stage.cpp | tools/kunlun-profiling/audit.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_TASK_MANIFEST,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_TASK_MANIFEST,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_TEACHER_DIR,test,llama-test,その他,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_TEACHER_DIR,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_TEACHER_FILE,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_TEACHER_FILE,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | tools/kunlun-activation-sharing/measurement_cache.py,未設定,Step 1b,ENV TEST,テスト専用,test,16,v4
-K200_TRACE_LAYOUT,test,llama-test,その他,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_TRACE_LAYOUT,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_TRACE_OPS,test,llama-test,その他,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_TRACE_OPS,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,3,v4
-K200_TRACE_PATH,test,llama-test,その他,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_TRACE_PATH,tools/kunlun-mac-dma/audit-stage.cpp | tools/kunlun-profiling/audit.cpp | tools/kunlun-profiling/head-audit.cpp | tools/kunlun-profiling/node-audit.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-K200_UBATCH,test,,,,,,,K200_TEST_UBATCH,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/test-reload.py,8,Step 1b,ENV TEST,テスト専用,test,10,1a追加
-K200_WARMUP,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_WARMUP,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,9,v4
-K200_WORKSPACE,test,,,,,,,K200_TEST_WORKSPACE,tools/llama-bench/kunlun_guarded_runner.py,未設定,Step 1b,ENV TEST,テスト専用,test,3,1a追加
-KUNLUN_1PD_M1_DEBUG,runtime,llama,バックエンド機能ゲート,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_1PD_PROFILE,runtime,library,バックエンド機能ゲート,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_ALIAS_COPY,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,copy_rows,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_ATTENTION_MATMUL,runtime,library,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,19,v4
-KUNLUN_ATTENTION_PACK,runtime,library,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,標準パック,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_ATTENTION_PREP,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,14,v4
-KUNLUN_ATTENTION_PREP_PIPELINE,runtime,library,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_ATTENTION_PREP_TRACE,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_ATTENTION_PREP_VERIFY,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_ATTENTION_SOFTMAX,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,形状で選択,Step 1b,ENV MATRIX,既定固定して削除,retired,14,v4
-KUNLUN_ATTENTION_TIMING,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_ATTN_TEST_DEBUG,test,library-test,バックエンド機能ゲート,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_ATTN_TEST_DEBUG,L/bench/attention-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-KUNLUN_ATTN_TEST_HALF,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_ATTN_TEST_HALF,L/bench/attention-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-KUNLUN_ATTN_TEST_NEOX,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_ATTN_TEST_NEOX,L/bench/attention-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-KUNLUN_ATTN_TEST_PATTERN,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_ATTN_TEST_PATTERN,L/bench/attention-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-KUNLUN_BROADCAST_VECTOR,runtime,library|library-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,13,v4
-KUNLUN_FAST_KV_CAST,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_FLASH_BENCH_MUTATE,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH_BENCH_MUTATE,L/bench/flash-bench.cpp | L/bench/flash-decode-bench.cpp | L/bench/flash-kq-api-bench.cpp | L/bench/flash-online-api-bench.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/kv-max-contract.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,4,v4
-KUNLUN_FLASH_BENCH_SAMPLE,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH_BENCH_SAMPLE,L/bench/flash-bench.cpp | L/bench/flash-decode-bench.cpp | L/bench/flash-kq-api-bench.cpp | L/bench/flash-online-api-bench.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/kv-max-contract.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,6,v4
-KUNLUN_FLASH_BLOCK,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,2,v4
-KUNLUN_FLASH_DECODE_BENCH_RESERVE_L3_MB,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH_DECODE_BENCH_RESERVE_L3_MB,L/bench/flash-decode-bench.cpp | L/bench/flash-kv-dma-api.cpp | L/bench/flash-kv-dma-compat.cpp | L/bench/flash-kv-dma-final-api.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/flash-pipeline-perf.cpp | L/bench/flash-pipeline-race.cpp | L/bench/kv-max-contract.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,2,v4
-KUNLUN_FLASH_DECODING,runtime,library|library-test|llama-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,36,v4
-KUNLUN_FLASH_DECODING_CHUNK,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,3,v4
-KUNLUN_FLASH_DECODING_CHUNKS,runtime,library|llama-test,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,15,v4
-KUNLUN_FLASH_DECODING_COMPARE_FIXED,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH_DECODING_COMPARE_FIXED,L/bench/flash-decode-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,2,v4
-KUNLUN_FLASH_DECODING_COMPARE_LAYOUT,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH_DECODING_COMPARE_LAYOUT,L/bench/flash-decode-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,5,v4
-KUNLUN_FLASH_DECODING_COMPARE_WORK,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH_DECODING_COMPARE_WORK,L/bench/flash-decode-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,2,v4
-KUNLUN_FLASH_DECODING_FIXED_KEYS,runtime,library|library-test|llama-test,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,8,v4
-KUNLUN_FLASH_DECODING_LAYOUT,runtime,library|library-test,Attention/FlashAttention,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,7,v4
-KUNLUN_FLASH_DECODING_PROFILE,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,10,v4
-KUNLUN_FLASH_DECODING_WORK,runtime,library|library-test|llama-test,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,12,v4
-KUNLUN_FLASH_FULL_Q_REF,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH_FULL_Q_REF,L/bench/flash-bench.cpp | L/bench/flash-decode-bench.cpp | L/bench/flash-kq-api-bench.cpp | L/bench/flash-online-api-bench.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/kv-max-contract.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,2,v4
-KUNLUN_FLASH_HBM,runtime,library,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,4,v4
-KUNLUN_FLASH_KQ,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,26,v4
-KUNLUN_FLASH_KV,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,18,v4
-KUNLUN_FLASH_KV_DMA,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_FLASH_KV_DMA_TRACE,runtime,library,Attention/FlashAttention,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_FLASH_KV_MAX,runtime,library|library-test|llama-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_FLASH_KV_MAX_MIN_S,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_FLASH_KV_MAX_PREFILL,runtime,library|library-test,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_FLASH_KV_MAX_REBUILD,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_FLASH_KV_MAX_REDUCE,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_FLASH_KV_MAX_WRITER,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_FLASH_ONLINE,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,30,v4
-KUNLUN_FLASH_PIPELINE,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_FLASH_PIPELINE_BUFFER,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_FLASH_PIPELINE_PROFILE,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_FLASH_PIPELINE_STATS,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_FLASH_PV,runtime,library,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,wide,Step 1b,ENV MATRIX,既定固定して削除,retired,2,v4
-KUNLUN_FLASH_QUERY_TILE,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,1,v4
-KUNLUN_FLASH_TG_GROUP,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,2,v4
-KUNLUN_FLASH_TRACE,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,8,v4
-KUNLUN_GEMV,runtime,library|library-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_GET_ROWS_F32_TILE,runtime,library,バックエンド機能ゲート,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_GET_ROWS_TILE,runtime,library,バックエンド機能ゲート,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_KERNEL_DIR,runtime,library|library-test,カーネル配置,A,維持,yes,実行時のカーネルディレクトリ上書き。必須。,KUNLUN_KERNEL_DIR,vendor/KunlunK200/src/k200.cpp / device_config,共有ライブラリ基準 kunlunk200/kernels,継続,ENV HOST MATRIX,単一所有,runtime,0,v4
-KUNLUN_L3_RES,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_LARGE_PP,runtime,library|llama|library-test,バックエンド機能ゲート,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_LARGE_PP_STATS,runtime,library,バックエンド機能ゲート,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_LMHEAD_Q4,runtime,library,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_LOG_DIR,test,library-test|llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_LOG_DIR,L/tools/thermal-guard.py | L/tools/verify.sh | examples/kunlun/test-profiles.py | examples/kunlun/test-reload.py | examples/kunlun/verify.sh | tools/llama-bench/kunlun_guarded_runner.py,./results (guard),Step 1b,ENV TEST,テスト専用,test,6,v4
-KUNLUN_M1_FAST,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_M1_FA_1024,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_PP_CDNN_DQ,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_PP_CDNN_KC,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_PP_CDNN_WV,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_PP_DEBUG,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_PP_FA,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_PP_FAST,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_PP_M512,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_PP_STEP_PROFILE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_PP_W4,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_PP_W4_FFN_ONLY,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_PP_W4_MAX_L,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_PP_W4_MAX_NMSE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_PP_W4_MIN_L,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_PP_W4_MODE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_PP_W4_PROJS,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_PP_W8,runtime,library|library-test,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_PREBUILT_KERNELS,build,,,,,,,KUNLUN_PREBUILT_KERNELS,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加
-KUNLUN_PREP_AUDIT,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_PREP_AUDIT,L/bench/attention-prep-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-KUNLUN_PREP_MUTATE,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_PREP_MUTATE,L/bench/attention-prep-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-KUNLUN_Q4_ACTIVATION_FILE,test,library-test,Q4/Q6行列演算,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_Q4_ACTIVATION_FILE,L/bench/common-q4-bench.cpp | L/bench/native-q4-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-KUNLUN_Q4_ACT_PROFILE,runtime,library|llama|llama-test,Q4/Q6行列演算,C,所有権統一,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_Q4_DMA_ADDR32,runtime,library|library-test,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_GEMM_OWNERS,runtime,library|llama,Q4/Q6行列演算,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_GEMM_TINY_OWNERS,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_GEMV_SUM_FAST,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_MAC_DMA,runtime,library|llama|library-test,Q4/Q6行列演算,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_NMAJOR,runtime,library|llama,Q4/Q6行列演算,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_PAIR_DMA_CONST,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_PAIR_PREADDR,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_PAIR_SUM_FAST,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_QUANT_EXACT,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_QUANT_PACK,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_QUANT_PACK_EXT,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q4_WARMUP,test,library-test,Q4/Q6行列演算,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_Q4_WARMUP,L/bench/native-q4-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-KUNLUN_Q4_WEIGHT_FILE,test,library-test,Q4/Q6行列演算,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_Q4_WEIGHT_FILE,L/bench/common-q4-bench.cpp | L/bench/native-q4-reference.h,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-KUNLUN_Q6_K_LEGACY,runtime,library|library-test,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_Q6_K_SDNN,runtime,llama|llama-test,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_QKV1,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_RMS_NORM,runtime,library|llama|library-test,バックエンド機能ゲート,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,形状で選択,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_RUNTIME_INCLUDE,build,,,,,,,KUNLUN_RUNTIME_INCLUDE,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,1,1a追加
-KUNLUN_RUNTIME_LIBDIR,build,,,,,,,KUNLUN_RUNTIME_LIBDIR,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加
-KUNLUN_SET_ROWS_GENERIC,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_SET_ROWS_GENERIC,L/bench/set-rows-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-KUNLUN_SET_ROWS_START,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_SET_ROWS_START,L/bench/set-rows-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4
-KUNLUN_SYSFS,build,,,,,,,KUNLUN_SYSFS,vendor/KunlunK200/setup/install.sh,/sys/module/kunlun,継続,BUILD,ビルド・導入専用,build,0,1a追加
-KUNLUN_TP_ACCURACY_TRACE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_TP_DOWN_G1,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_DUPLEX,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_FA,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_FA_MAX_COMPONENT,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_FFN_CHAIN,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_FULLGRAPH,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_FUSED_H16,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_HYBRID,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_L3_NW,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_L3_RES,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_LMHEAD_LF,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_LMHEAD_Q4,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_LOOKAHEAD,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_OVL_P2P,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP_CD_DN,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP_CD_G,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP_CD_K,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP_CD_Q,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP_CD_WO,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP_DEBUG,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_TP_PP_DN256,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP_DNK2,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP_FP16_P2P,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP_FULL,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP_OVL_P2P,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_PP_PROF,runtime,library|llama,TP/PP・W8/V7・Single-PD高速化,C,所有権統一,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-KUNLUN_TP_PUSH_P2P,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_QKV1,runtime,library|llama,TP/PP・W8/V7・Single-PD高速化,B,所有権統一,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_QKV1_DED,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_RFW,runtime,library|llama,TP/PP・W8/V7・Single-PD高速化,B,所有権統一,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_RFW_LONG,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_RMS,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_TRANSPORT_CHECK,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_TP_W60,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_V7_GEMV,runtime,library|library-test,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_V7_WAVE102,runtime,library|library-test,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_V7_WAVE60,runtime,library|library-test,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_W60_CHAIN,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_W8_PERROW,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,全行,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_W8_PP,runtime,library|library-test,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4
-KUNLUN_W8_PT,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_W8_QUANT_SDNN,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_W8_SCRATCH_HBM,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_W8_SCRATCH_MB,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,8,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_WO_PT,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_XDNN,build,,,,,,,KUNLUN_XDNN,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加
-KUNLUN_XDNN_INCLUDE,build,,,,,,,KUNLUN_XDNN_INCLUDE,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加
-KUNLUN_XDNN_LIBDIR,build,,,,,,,KUNLUN_XDNN_LIBDIR,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加
-KUNLUN_XDNN_SWIGLU,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4
-KUNLUN_XPUAPI,build,,,,,,,KUNLUN_XPUAPI,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加
-KUNLUN_XPURT,build,,,,,,,KUNLUN_XPURT,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,1,1a追加
-KUNLUN_XRE,build,,,,,,,KUNLUN_XRE,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加
-KUNLUN_XTDK,build,,,,,,,KUNLUN_XTDK,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加
-KV_BENCH_INTERLEAVED,test,,,,,,,K200_TEST_KV_BENCH_INTERLEAVED,L/bench/flash-kv-dma-compat.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-KV_BENCH_KV_ONLY,test,,,,,,,K200_TEST_KV_BENCH_KV_ONLY,L/bench/flash-kv-dma-compat.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-KV_BENCH_NONFINITE,test,,,,,,,K200_TEST_KV_BENCH_NONFINITE,L/bench/flash-kv-dma-compat.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-KV_BENCH_TRACKED,test,,,,,,,K200_TEST_KV_BENCH_TRACKED,L/bench/flash-kv-dma-compat.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-KV_DMA_CANDIDATE,test,,,,,,,K200_TEST_KV_DMA_CANDIDATE,L/bench/flash-kv-dma-api.cpp | L/bench/flash-kv-dma-compat.cpp | L/bench/flash-kv-dma-final-api.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-KV_GROUP,test,,,,,,,K200_TEST_KV_GROUP,L/bench/flash-kv-dma-unit.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-KV_LAYOUT_DUMP,test,,,,,,,K200_TEST_KV_LAYOUT_DUMP,L/bench/flash-kv-dma-compat.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-PADDLE_CPU,test,,,,,,,K200_TEST_PADDLE_CPU,L/examples/paddle_resnet50.py,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-TP_FG_PROF,runtime,llama,その他,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-TP_PROF,runtime,llama,その他,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-TP_PROF_KERN,runtime,library,その他,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4
-XDNN,build,library-test|build,ビルド依存SDK,A,維持,yes,CMakeが読む外部SDKパス。ビルドに必須。,XDNN,vendor/KunlunK200/CMakeLists.txt,未設定,継続,BUILD,ビルド・導入専用,build,15,v4
-XPU_SMI,test,,,,,,,K200_TEST_XPU_SMI,L/bench/monitor.py | L/bench/run.sh,xpu_smi,Step 1b,ENV TEST,テスト専用,test,0,1a追加
-XRE,build,library-test|build,ビルド依存SDK,A,維持,yes,CMakeが読む外部SDKパス。ビルドに必須。,XRE,vendor/KunlunK200/CMakeLists.txt,/usr/local/xpu-4.33.0,継続,BUILD,ビルド・導入専用,build,18,v4
-XTDK_DIR,build,library-test|build,ビルド依存SDK,A,維持,yes,CMakeが読む外部SDKパス。ビルドに必須。,XTDK_DIR,vendor/KunlunK200/CMakeLists.txt,未設定,継続,BUILD,ビルド・導入専用,build,18,v4
-K200_TEST_ATTENTION_PREP,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_ATTENTION_PREP,L/bench/attention-prep-bench.cpp | L/bench/experiment.h,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_ATTENTION_SOFTMAX,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_ATTENTION_SOFTMAX,L/bench/experiment.h | L/bench/softmax-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_BROADCAST_VECTOR,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_BROADCAST_VECTOR,L/bench/broadcast-bench.cpp | L/bench/experiment.h,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_DECODING,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_DECODING,L/bench/experiment.h | L/bench/flash-decode-bench.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/kv-max-bench.cpp | L/bench/kv-max-contract.cpp | examples/kunlun/experiment.h | examples/kunlun/flash-decoding-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_DECODING_CHUNKS,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_DECODING_CHUNKS,examples/kunlun/experiment.h | examples/kunlun/flash-decoding-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_DECODING_FIXED_KEYS,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_DECODING_FIXED_KEYS,L/bench/experiment.h | L/bench/flash-decode-bench.cpp | examples/kunlun/experiment.h | examples/kunlun/flash-decoding-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_DECODING_LAYOUT,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_DECODING_LAYOUT,L/bench/experiment.h | L/bench/flash-decode-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_DECODING_WORK,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_DECODING_WORK,L/bench/experiment.h | L/bench/flash-decode-bench.cpp | examples/kunlun/experiment.h | examples/kunlun/flash-decoding-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_KQ,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_KQ,L/bench/experiment.h | L/bench/flash-kq-api-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_KV,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_KV,L/bench/experiment.h | L/bench/flash-contract.cpp | examples/kunlun/experiment.h,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_KV_DMA,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_KV_DMA,L/bench/experiment.h | L/bench/flash-kv-dma-api.cpp | L/bench/flash-kv-dma-compat.cpp | L/bench/flash-kv-dma-final-api.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_KV_MAX,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_KV_MAX,L/bench/experiment.h | L/bench/kv-max-alias.cpp | L/bench/kv-max-bench.cpp | L/bench/kv-max-contract.cpp | L/bench/large-pp-test.cpp | examples/kunlun/experiment.h | examples/kunlun/kv-max-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_KV_MAX_PREFILL,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_KV_MAX_PREFILL,L/bench/experiment.h | L/bench/large-pp-test.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_ONLINE,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_ONLINE,L/bench/experiment.h | L/bench/flash-online-api-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_PIPELINE,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_PIPELINE,L/bench/experiment.h | L/bench/flash-pipeline-bench.cpp | L/bench/flash-pipeline-perf.cpp | L/bench/flash-pipeline-race.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_FLASH_PIPELINE_BUFFER,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_FLASH_PIPELINE_BUFFER,L/bench/experiment.h | L/bench/flash-kv-dma-api.cpp | L/bench/flash-kv-dma-compat.cpp | L/bench/flash-kv-dma-final-api.cpp | L/bench/flash-pipeline-perf.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_GEMV,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_GEMV,L/bench/experiment.h | L/bench/fused-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_GET_ROWS,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_GET_ROWS,examples/kunlun/experiment.h | examples/kunlun/f32-get-rows-test.cpp | examples/kunlun/get-rows-inactive-test.cpp | examples/kunlun/get-rows-policy-test.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_GET_ROWS_F32,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_GET_ROWS_F32,examples/kunlun/experiment.h | examples/kunlun/f32-get-rows-test.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_LARGE_PP,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_LARGE_PP,L/bench/experiment.h | L/bench/large-pp-test.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_PRUNE_INACTIVE_MIXED,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_PRUNE_INACTIVE_MIXED,examples/kunlun/experiment.h | examples/kunlun/prune-mixed-test.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_Q4_ACT_PROFILE,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_Q4_ACT_PROFILE,tools/kunlun-mac-dma/audit-stage.cpp | tools/kunlun-profiling/audit.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_Q4_ACT_SHARE,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_Q4_ACT_SHARE,examples/kunlun/activation-share-test.cpp | examples/kunlun/experiment.h | tools/kunlun-activation-sharing/test_measurement_cache.py,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_Q4_DMA_ADDR32,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_Q4_DMA_ADDR32,L/bench/experiment.h | L/bench/q4-dma-addr32-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_Q4_GATE_UP_PAIR,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_Q4_GATE_UP_PAIR,L/bench/experiment.h | L/bench/gate-up-pair-api.cpp | examples/kunlun/experiment.h | examples/kunlun/gate-up-pair-graph.cpp | tools/llama-bench/llama-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_Q4_GEMM_OWNERS,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_Q4_GEMM_OWNERS,L/bench/experiment.h | L/bench/q4-defaults-test.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_Q4_GEMV_SUM_FAST,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_Q4_GEMV_SUM_FAST,tools/llama-bench/llama-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_Q4_MAC_DMA,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_Q4_MAC_DMA,L/bench/experiment.h | L/bench/q4-defaults-test.cpp | L/bench/q4-dma-addr32-bench.cpp | L/bench/q4-mac-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_Q4_NMAJOR,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_Q4_NMAJOR,L/bench/experiment.h | L/bench/q4-defaults-test.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_Q6_K_LEGACY,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_Q6_K_LEGACY,L/bench/experiment.h | L/bench/q6-k-test.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_Q6_K_SDNN,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_Q6_K_SDNN,examples/kunlun/experiment.h | examples/kunlun/q6-policy-test.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_RMS_NORM,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_RMS_NORM,L/bench/rms-bench.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_TP_ACCURACY_TRACE,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_TP_ACCURACY_TRACE,ggml/src/ggml-kunlun/test-layer.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
-K200_TEST_TP_TRANSPORT_CHECK,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_TP_TRANSPORT_CHECK,ggml/src/ggml-kunlun/test-ffn.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b
+env_var,scope,read_by,category,importance,action,documented,notes,新名称,唯一の読取元,既定値,廃止時点,試験 ID,判断,現行区分,履歴参照数,起点,C++参照先,C++試験箇所
+GGML_KUNLUN_ATTENTION,runtime,llama|llama-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_ATTENTION,ggml/src/ggml-kunlun/ggml-kunlun.cpp / BackendConfig::parse,1,継続,ENV HOST MATRIX,B として維持,runtime,19,v4,,
+GGML_KUNLUN_BASELINE,runtime,llama,バックエンド機能ゲート,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,廃止,なし,16,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_COMMON_Q4,runtime,llama|llama-test,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,13,v4,,
+GGML_KUNLUN_CONTEXT_TRACE,runtime,,,,,,,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,1a追加,,
+GGML_KUNLUN_CPU_KV,test,llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CPU_KV,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/quality-eval.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+GGML_KUNLUN_DIAGNOSTICS,runtime,llama,バックエンド機能ゲート,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+GGML_KUNLUN_FLASH,runtime,llama,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_FLASH,ggml/src/ggml-kunlun/ggml-kunlun.cpp / BackendConfig::parse,1,継続,ENV HOST MATRIX,B として維持,runtime,15,v4,,
+GGML_KUNLUN_GET_ROWS,runtime,llama|llama-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::get_rows,ggml/src/ggml-kunlun/ggml-kunlun.cpp,1,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,ggml/src/ggml-kunlun/ggml-kunlun.cpp,examples/kunlun/f32-get-rows-test.cpp | examples/kunlun/get-rows-policy-test.cpp
+GGML_KUNLUN_GET_ROWS_F32,runtime,llama|llama-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::get_rows_f32,ggml/src/ggml-kunlun/ggml-kunlun.cpp,1,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,ggml/src/ggml-kunlun/ggml-kunlun.cpp,examples/kunlun/f32-get-rows-test.cpp
+GGML_KUNLUN_GRAPH_TIMING,runtime,llama,バックエンド機能ゲート,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+GGML_KUNLUN_NATIVE_Q4,runtime,llama|llama-test,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_PRUNE_INACTIVE_MIXED,runtime,llama|llama-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::prune_inactive_mixed,ggml/src/ggml-kunlun/ggml-kunlun.cpp,1,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,ggml/src/ggml-kunlun/ggml-kunlun.cpp,examples/kunlun/prune-mixed-test.cpp
+GGML_KUNLUN_Q4_ACT_SHARE,runtime,llama|llama-test,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::q4_act_share,ggml/src/ggml-kunlun/q4-activation-share.inc,1,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,ggml/src/ggml-kunlun/q4-activation-share.inc,examples/kunlun/activation-share-test.cpp
+GGML_KUNLUN_Q4_GATE_UP_PAIR,runtime,library|llama|library-test|llama-test,Q4/Q6行列演算,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_Q4_GATE_UP_PAIR_STATS,runtime,llama,Q4/Q6行列演算,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+GGML_KUNLUN_REQUANT_I8,runtime,llama|llama-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_ROPE,runtime,llama,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_ROPE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / BackendConfig::parse,1,継続,ENV HOST MATRIX,B として維持,runtime,17,v4,,
+GGML_KUNLUN_ROW_CHUNKS,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_ROW_COPY,runtime,llama,Row Split/行分割パイプライン,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,非 legacy,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_ROW_DISPATCH,runtime,library,Row Split/行分割パイプライン,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_ROW_GLU,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_ROW_NORM,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_ROW_OVERLAP,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_ROW_PAIR,runtime,library|llama,Row Split/行分割パイプライン,C,所有権統一,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_ROW_PARALLEL,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_ROW_PIPELINE,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_ROW_SPLIT,runtime,llama,Row Split/行分割パイプライン,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,両 PD,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_ROW_TRANSFER,runtime,llama,Row Split/行分割パイプライン,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_SET_ROWS,runtime,llama,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,形状で選択,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_SWIGLU,runtime,llama|llama-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_SWIGLU,ggml/src/ggml-kunlun/ggml-kunlun.cpp / BackendConfig::parse,1,継続,ENV HOST MATRIX,B として維持,runtime,17,v4,,
+GGML_KUNLUN_SWIGLU_ABSMAX,runtime,llama,バックエンド機能ゲート,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TEACHER_TOKENS,test,llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_TEACHER_TOKENS,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/verify.sh,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+GGML_KUNLUN_TENSOR_PARALLEL,runtime,llama,バックエンド機能ゲート,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TEST_CHUNKS,test,llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CHUNKS,examples/kunlun/gemv-bench.cpp | examples/kunlun/verify.sh,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+GGML_KUNLUN_TEST_CLEAR,test,llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CLEAR,examples/kunlun/gemv-bench.cpp | examples/kunlun/verify.sh,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+GGML_KUNLUN_TEST_SPLIT_FRACTION,test,llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_SPLIT_FRACTION,examples/kunlun/gemv-bench.cpp | examples/kunlun/verify.sh,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+GGML_KUNLUN_TP_ATTENTION,runtime,library|llama,TP/PP・W8/V7・Single-PD高速化,B,所有権統一,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_DECODE_BUILD_PROBE_BATCH,runtime,,,,,,,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,1a追加,,
+GGML_KUNLUN_TP_DOWN_DIRECT_M1,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_DOWN_SUM_ADD,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_DOWN_SUM_COPY,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_ELEMENTWISE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_EW_CHAIN,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_EW_INPLACE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_EW_RMS_QUEUE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_FAST,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_FA_GLOBAL_MAX,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_FA_H16_KV_GROUP,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_FFN,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_GATE_GLU,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_GRAPH_PROBE_CACHE,runtime,,,,,,,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,1a追加,,
+GGML_KUNLUN_TP_GROUP,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_KV_MAX_OVERWRITE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_KV_MAX_PP_WRITER,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_KV_MAX_ROWS,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_KV_MAX_WRITER_REUSE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_KV_UPDATE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_MAX_FUSED,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_OUTPUT_DIAG,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+GGML_KUNLUN_TP_OUTPUT_PARALLEL,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_OUTPUT_PD0,runtime,,,,,,,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,1a追加,,
+GGML_KUNLUN_TP_PAIR,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_PAIR_SUM_GLU,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_PP_BUILD_PROBE_BATCH,runtime,,,,,,,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,1a追加,,
+GGML_KUNLUN_TP_PREFLIGHT_CACHE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_QUANT,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,global,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_QUANT_PREP,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_RMS,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_SERIAL,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_SUM_INPLACE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_SUM_READY,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_TRACE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+GGML_KUNLUN_TP_WO_GEMV,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_WO_INPUT_SHARE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_WO_PACK_ARGS,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_WO_SUM_ADD,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_WO_SUM_COPY,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_WO_SUM_FAST,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TP_WO_SYNC_COPY,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,所有権移管,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+GGML_KUNLUN_TRACE,runtime,,,,,,,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,継続,ENV HOST MATRIX,単一所有,runtime,0,1b,,
+GGML_KUNLUN_WEIGHT_PROFILE,runtime,,,,,,,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,継続,ENV HOST MATRIX,単一所有,runtime,0,1b,,
+K200_BATCH,test,,,,,,,K200_TEST_BATCH,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/test-reload.py,8,Step 1b,ENV TEST,テスト専用,test,10,1a追加,,
+K200_BENCH,test,library-test,その他,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_BENCH,L/tools/verify.sh,k200-bench,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_BENCH_SEQUENCE,test,,,,,,,廃止,なし,なし,Step 1b,ENV,旧比較経路とともに削除,retired,0,1a追加,,
+K200_BENCH_SWITCH,test,,,,,,,廃止,なし,なし,Step 1b,ENV,旧比較経路とともに削除,retired,0,1a追加,,
+K200_CAPTURE_GLU,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CAPTURE_GLU,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_CAPTURE_LAYER,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CAPTURE_LAYER,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,0,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_CHECK_KV_MUTATIONS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CHECK_KV_MUTATIONS,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_CHECK_KV_SHIFT,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CHECK_KV_SHIFT,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_CHECK_STATE,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_CHECK_STATE,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,7,v4,,
+K200_CTX,test,,,,,,,K200_TEST_CTX,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/test-reload.py,256,Step 1b,ENV TEST,テスト専用,test,15,1a追加,,
+K200_DRIVER_SRC,build,,,,,,,K200_DRIVER_SRC,vendor/KunlunK200/setup/install.sh,$HOME/k200-src/kunlun_k200,継続,BUILD,ビルド・導入専用,build,0,1a追加,,
+K200_ENABLE_PROFILE,test,llama-test,その他,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_ENABLE_PROFILE,tools/kunlun-mac-dma/audit-stage.cpp | tools/kunlun-profiling/audit.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_FD_MODES,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FD_MODES,examples/kunlun/flash-decoding-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,5,v4,,
+K200_FLASH,test,llama-test,Attention/FlashAttention,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/quality-eval.cpp | examples/kunlun/test-reload.py,0,Step 1b,ENV TEST,テスト専用,test,15,v4,,
+K200_GUARD,test,library-test|llama-test,その他,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_GUARD,L/tools/verify.sh | examples/kunlun/verify.sh,k200-thermal-guard,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_IGNORE_EOS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_IGNORE_EOS,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,10,v4,,
+K200_INPUT_IDS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_INPUT_IDS,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | tools/kunlun-activation-sharing/measurement_cache.py | tools/kunlun-activation-sharing/test_measurement_cache.py,未設定,Step 1b,ENV TEST,テスト専用,test,15,v4,,
+K200_KV_MAX_MODES,test,llama-test,その他,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_KV_MAX_MODES,examples/kunlun/kv-max-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_MODEL_RELOADS,test,,,,,,,K200_TEST_MODEL_RELOADS,examples/kunlun/llm-smoke.cpp,1,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+K200_NO_DUMP,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_NO_DUMP,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_PAIR_PROBE_DIR,test,library-test,その他,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_PAIR_PROBE_DIR,L/bench/gate-up-pair-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_PP_LENGTHS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_PP_LENGTHS,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,21,v4,,
+K200_PROFILE_PHASE,runtime,library|llama|library-test|llama-test,その他,C,所有権統一,yes,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_PROFILE_PHASE,L/bench/attention-prep-bench.cpp | L/bench/common-q4-bench.cpp | L/bench/flash-bench.cpp | L/bench/flash-decode-bench.cpp | L/bench/flash-kq-api-bench.cpp | L/bench/flash-online-api-bench.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/kv-max-bench.cpp | L/bench/kv-max-contract.cpp | L/bench/native-q4-bench.cpp | examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | tools/kunlun-mac-dma/audit-stage.cpp | tools/kunlun-profiling/audit.cpp | tools/kunlun-profiling/head-audit.cpp | tools/kunlun-profiling/node-audit.cpp,未設定,Step 1b,ENV TEST,テスト専用・位相タグのみ（kunlun::ExecutionOption::profile_phase）,test,1,v4,L/src/flash.inc | L/src/k200.cpp | ggml/src/ggml-kunlun/attention.inc | ggml/src/ggml-kunlun/ggml-kunlun.cpp | ggml/src/ggml-kunlun/q4-activation-share.inc | ggml/src/ggml-kunlun/q4-gate-up-pair.inc,
+K200_PROMPT_FILE,test,llama-test,その他,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_PROMPT_FILE,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/test-reload.py | tools/kunlun-activation-sharing/measurement_cache.py,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_QUALITY_BATCH,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_QUALITY_BATCH,examples/kunlun/quality-eval.cpp,8,Step 1b,ENV TEST,テスト専用,test,5,v4,,
+K200_QUALITY_CONTEXT,test,,,,,,,K200_TEST_QUALITY_CONTEXT,examples/kunlun/quality-eval.cpp,ctx_size,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+K200_QUALITY_DOCS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_QUALITY_DOCS,examples/kunlun/quality-eval.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_QUALITY_SAMPLE_STRIDE,test,,,,,,,K200_TEST_QUALITY_SAMPLE_STRIDE,examples/kunlun/quality-eval.cpp,1,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+K200_QUALITY_UBATCH,test,,,,,,,K200_TEST_QUALITY_UBATCH,examples/kunlun/quality-eval.cpp,batch_size,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+K200_REPEATS,test,,,,,,,K200_TEST_REPEATS,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,1,Step 1b,ENV TEST,テスト専用,test,15,1a追加,,
+K200_ROW_MAIN_ONLY,test,llama-test,Row Split/行分割パイプライン,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_ROW_MAIN_ONLY,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_SERIAL_KERNELS,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_SERIAL_KERNELS,tools/kunlun-mac-dma/audit-stage.cpp | tools/kunlun-profiling/audit.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_TASK_MANIFEST,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_TASK_MANIFEST,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_TEACHER_DIR,test,llama-test,その他,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_TEACHER_DIR,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_TEACHER_FILE,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_TEACHER_FILE,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | tools/kunlun-activation-sharing/measurement_cache.py,未設定,Step 1b,ENV TEST,テスト専用,test,16,v4,,
+K200_TRACE_LAYOUT,test,llama-test,その他,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_TRACE_LAYOUT,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_TRACE_OPS,test,llama-test,その他,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_TRACE_OPS,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,3,v4,,
+K200_TRACE_PATH,test,llama-test,その他,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_TRACE_PATH,tools/kunlun-mac-dma/audit-stage.cpp | tools/kunlun-profiling/audit.cpp | tools/kunlun-profiling/head-audit.cpp | tools/kunlun-profiling/node-audit.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+K200_UBATCH,test,,,,,,,K200_TEST_UBATCH,examples/kunlun/flash-decoding-bench.cpp | examples/kunlun/kv-max-bench.cpp | examples/kunlun/llm-smoke.cpp | examples/kunlun/test-reload.py,8,Step 1b,ENV TEST,テスト専用,test,10,1a追加,,
+K200_WARMUP,test,llama-test,その他,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_WARMUP,examples/kunlun/llm-smoke.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,9,v4,,
+K200_WORKSPACE,test,,,,,,,K200_TEST_WORKSPACE,tools/llama-bench/kunlun_guarded_runner.py,未設定,Step 1b,ENV TEST,テスト専用,test,3,1a追加,,
+KUNLUN_1PD_M1_DEBUG,runtime,llama,バックエンド機能ゲート,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_1PD_PROFILE,runtime,library,バックエンド機能ゲート,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_ALIAS_COPY,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,copy_rows,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_ATTENTION_MATMUL,runtime,library,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,19,v4,,
+KUNLUN_ATTENTION_PACK,runtime,library,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,標準パック,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_ATTENTION_PREP,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::attention_prep,L/src/attention.inc,auto,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,14,v4,L/src/attention.inc,L/bench/attention-prep-bench.cpp
+KUNLUN_ATTENTION_PREP_PIPELINE,runtime,library,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_ATTENTION_PREP_TRACE,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_ATTENTION_PREP_VERIFY,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_ATTENTION_SOFTMAX,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::attention_softmax,L/src/attention.inc,形状で選択,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,14,v4,L/src/attention.inc,L/bench/softmax-bench.cpp
+KUNLUN_ATTENTION_TIMING,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_ATTN_TEST_DEBUG,test,library-test,バックエンド機能ゲート,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,K200_TEST_ATTN_TEST_DEBUG,L/bench/attention-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+KUNLUN_ATTN_TEST_HALF,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_ATTN_TEST_HALF,L/bench/attention-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+KUNLUN_ATTN_TEST_NEOX,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_ATTN_TEST_NEOX,L/bench/attention-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+KUNLUN_ATTN_TEST_PATTERN,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_ATTN_TEST_PATTERN,L/bench/attention-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+KUNLUN_BROADCAST_VECTOR,runtime,library|library-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::broadcast_vector,L/src/k200.cpp,1,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,13,v4,L/src/k200.cpp,L/bench/broadcast-bench.cpp
+KUNLUN_FAST_KV_CAST,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_FLASH_BENCH_MUTATE,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH_BENCH_MUTATE,L/bench/flash-bench.cpp | L/bench/flash-decode-bench.cpp | L/bench/flash-kq-api-bench.cpp | L/bench/flash-online-api-bench.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/kv-max-contract.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,4,v4,,
+KUNLUN_FLASH_BENCH_SAMPLE,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH_BENCH_SAMPLE,L/bench/flash-bench.cpp | L/bench/flash-decode-bench.cpp | L/bench/flash-kq-api-bench.cpp | L/bench/flash-online-api-bench.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/kv-max-contract.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,6,v4,,
+KUNLUN_FLASH_BLOCK,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,2,v4,,
+KUNLUN_FLASH_DECODE_BENCH_RESERVE_L3_MB,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH_DECODE_BENCH_RESERVE_L3_MB,L/bench/flash-decode-bench.cpp | L/bench/flash-kv-dma-api.cpp | L/bench/flash-kv-dma-compat.cpp | L/bench/flash-kv-dma-final-api.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/flash-pipeline-perf.cpp | L/bench/flash-pipeline-race.cpp | L/bench/kv-max-contract.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,2,v4,,
+KUNLUN_FLASH_DECODING,runtime,library|library-test|llama-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::flash_decoding,L/src/flash-decode.inc,auto,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,36,v4,L/src/flash-decode.inc,L/bench/flash-decode-bench.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/kv-max-bench.cpp | L/bench/kv-max-contract.cpp | examples/kunlun/flash-decoding-bench.cpp
+KUNLUN_FLASH_DECODING_CHUNK,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,3,v4,,
+KUNLUN_FLASH_DECODING_CHUNKS,runtime,library|llama-test,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,15,v4,,
+KUNLUN_FLASH_DECODING_COMPARE_FIXED,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,廃止,なし,なし,Step 1b,ENV,旧比較経路とともに削除,retired,2,v4,,
+KUNLUN_FLASH_DECODING_COMPARE_LAYOUT,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,廃止,なし,なし,Step 1b,ENV,旧比較経路とともに削除,retired,5,v4,,
+KUNLUN_FLASH_DECODING_COMPARE_WORK,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,廃止,なし,なし,Step 1b,ENV,旧比較経路とともに削除,retired,2,v4,,
+KUNLUN_FLASH_DECODING_FIXED_KEYS,runtime,library|library-test|llama-test,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,8,v4,,
+KUNLUN_FLASH_DECODING_LAYOUT,runtime,library|library-test,Attention/FlashAttention,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,7,v4,,
+KUNLUN_FLASH_DECODING_PROFILE,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,10,v4,,
+KUNLUN_FLASH_DECODING_WORK,runtime,library|library-test|llama-test,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,12,v4,,
+KUNLUN_FLASH_FULL_Q_REF,test,library-test,Attention/FlashAttention,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_FLASH_FULL_Q_REF,L/bench/flash-bench.cpp | L/bench/flash-decode-bench.cpp | L/bench/flash-kq-api-bench.cpp | L/bench/flash-online-api-bench.cpp | L/bench/flash-pipeline-bench.cpp | L/bench/kv-max-contract.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,2,v4,,
+KUNLUN_FLASH_HBM,runtime,library,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,4,v4,,
+KUNLUN_FLASH_KQ,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::flash_kq,L/src/flash-decode.inc | L/src/flash.inc,auto,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,26,v4,L/src/flash-decode.inc | L/src/flash.inc,L/bench/flash-kq-api-bench.cpp
+KUNLUN_FLASH_KV,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,18,v4,,
+KUNLUN_FLASH_KV_DMA,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::flash_kv_dma,L/src/flash.inc,auto,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,L/src/flash.inc,L/bench/flash-kv-dma-api.cpp | L/bench/flash-kv-dma-compat.cpp | L/bench/flash-kv-dma-final-api.cpp
+KUNLUN_FLASH_KV_DMA_TRACE,runtime,library,Attention/FlashAttention,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_FLASH_KV_MAX,runtime,library|library-test|llama-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::flash_kv_max,L/src/flash.inc | L/src/kv-max.inc,auto,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,L/src/flash.inc | L/src/kv-max.inc,L/bench/kv-max-alias.cpp | L/bench/kv-max-bench.cpp | L/bench/kv-max-contract.cpp | L/bench/large-pp-test.cpp | examples/kunlun/kv-max-bench.cpp
+KUNLUN_FLASH_KV_MAX_MIN_S,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_FLASH_KV_MAX_PREFILL,runtime,library|library-test,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_FLASH_KV_MAX_REBUILD,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_FLASH_KV_MAX_REDUCE,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_FLASH_KV_MAX_WRITER,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_FLASH_ONLINE,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::flash_online,L/src/flash-decode.inc | L/src/flash.inc,auto,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,30,v4,L/src/flash-decode.inc | L/src/flash.inc,L/bench/flash-online-api-bench.cpp
+KUNLUN_FLASH_PIPELINE,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::flash_pipeline,L/src/flash.inc,auto,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,L/src/flash.inc,L/bench/flash-pipeline-bench.cpp | L/bench/flash-pipeline-perf.cpp | L/bench/flash-pipeline-race.cpp
+KUNLUN_FLASH_PIPELINE_BUFFER,runtime,library|library-test,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,auto,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_FLASH_PIPELINE_PROFILE,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_FLASH_PIPELINE_STATS,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_FLASH_PV,runtime,library,Attention/FlashAttention,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,wide,Step 1b,ENV MATRIX,既定固定して削除,retired,2,v4,,
+KUNLUN_FLASH_QUERY_TILE,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,1,v4,,
+KUNLUN_FLASH_TG_GROUP,runtime,library,Attention/FlashAttention,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,2,v4,,
+KUNLUN_FLASH_TRACE,runtime,library,Attention/FlashAttention,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,8,v4,,
+KUNLUN_GEMV,runtime,library|library-test,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::gemv,L/src/k200.cpp,auto,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,L/src/k200.cpp,L/bench/fused-bench.cpp
+KUNLUN_GET_ROWS_F32_TILE,runtime,library,バックエンド機能ゲート,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_GET_ROWS_TILE,runtime,library,バックエンド機能ゲート,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_KERNEL_DIR,runtime,library|library-test,カーネル配置,A,維持,yes,実行時のカーネルディレクトリ上書き。必須。,KUNLUN_KERNEL_DIR,vendor/KunlunK200/src/k200.cpp / device_config,共有ライブラリ基準 kunlunk200/kernels,継続,ENV HOST MATRIX,単一所有,runtime,0,v4,,
+KUNLUN_L3_RES,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_LARGE_PP,runtime,library|llama|library-test,バックエンド機能ゲート,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_LARGE_PP_STATS,runtime,library,バックエンド機能ゲート,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_LMHEAD_Q4,runtime,library,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_LOG_DIR,test,library-test|llama-test,バックエンド機能ゲート,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_LOG_DIR,L/tools/thermal-guard.py | L/tools/verify.sh | examples/kunlun/test-profiles.py | examples/kunlun/test-reload.py | examples/kunlun/verify.sh | tools/llama-bench/kunlun_guarded_runner.py,./results (guard),Step 1b,ENV TEST,テスト専用,test,6,v4,,
+KUNLUN_M1_FAST,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_M1_FA_1024,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_PP_CDNN_DQ,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_PP_CDNN_KC,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_PP_CDNN_WV,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_PP_DEBUG,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_PP_FA,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_PP_FAST,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_PP_M512,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_PP_STEP_PROFILE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_PP_W4,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_PP_W4_FFN_ONLY,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_PP_W4_MAX_L,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_PP_W4_MAX_NMSE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_PP_W4_MIN_L,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_PP_W4_MODE,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_PP_W4_PROJS,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_PP_W8,runtime,library|library-test,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_PREBUILT_KERNELS,build,,,,,,,KUNLUN_PREBUILT_KERNELS,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加,,
+KUNLUN_PREP_AUDIT,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_PREP_AUDIT,L/bench/attention-prep-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+KUNLUN_PREP_MUTATE,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_PREP_MUTATE,L/bench/attention-prep-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+KUNLUN_Q4_ACTIVATION_FILE,test,library-test,Q4/Q6行列演算,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_Q4_ACTIVATION_FILE,L/bench/common-q4-bench.cpp | L/bench/native-q4-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+KUNLUN_Q4_ACT_PROFILE,runtime,library|llama|llama-test,Q4/Q6行列演算,C,所有権統一,yes,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_Q4_DMA_ADDR32,runtime,library|library-test,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_Q4_GEMM_OWNERS,runtime,library|llama,Q4/Q6行列演算,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::q4_gemm_owners,L/src/q4-common.inc,1,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,L/src/q4-common.inc,L/bench/q4-defaults-test.cpp
+KUNLUN_Q4_GEMM_TINY_OWNERS,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_Q4_GEMV_SUM_FAST,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_Q4_MAC_DMA,runtime,library|llama|library-test,Q4/Q6行列演算,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::q4_mac_dma,L/src/q4-common.inc | L/src/q4-pair.inc,1,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,L/src/q4-common.inc | L/src/q4-pair.inc,L/bench/q4-defaults-test.cpp | L/bench/q4-dma-addr32-bench.cpp | L/bench/q4-mac-bench.cpp
+KUNLUN_Q4_NMAJOR,runtime,library|llama,Q4/Q6行列演算,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::q4_nmajor,L/src/q4-common.inc | L/src/q4-pair.inc,1,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,L/src/q4-common.inc | L/src/q4-pair.inc,L/bench/q4-defaults-test.cpp
+KUNLUN_Q4_PAIR_DMA_CONST,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_Q4_PAIR_PREADDR,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_Q4_PAIR_SUM_FAST,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_Q4_QUANT_EXACT,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_Q4_QUANT_PACK,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_Q4_QUANT_PACK_EXT,runtime,library,Q4/Q6行列演算,C,削除候補,yes,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_Q4_WARMUP,test,library-test,Q4/Q6行列演算,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_Q4_WARMUP,L/bench/native-q4-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+KUNLUN_Q4_WEIGHT_FILE,test,library-test,Q4/Q6行列演算,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_Q4_WEIGHT_FILE,L/bench/common-q4-bench.cpp | L/bench/native-q4-reference.h,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+KUNLUN_Q6_K_LEGACY,runtime,library|library-test,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::q6_k_legacy,L/src/q6-k.inc,0,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,L/src/q6-k.inc,L/bench/q6-k-test.cpp
+KUNLUN_Q6_K_SDNN,runtime,llama|llama-test,Q4/Q6行列演算,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::q6_k_sdnn,ggml/src/ggml-kunlun/ggml-kunlun.cpp,1,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,ggml/src/ggml-kunlun/ggml-kunlun.cpp,examples/kunlun/q6-policy-test.cpp
+KUNLUN_QKV1,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_RMS_NORM,runtime,library|llama|library-test,バックエンド機能ゲート,B,所有権統一,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,形状で選択,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_RUNTIME_INCLUDE,build,,,,,,,KUNLUN_RUNTIME_INCLUDE,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,1,1a追加,,
+KUNLUN_RUNTIME_LIBDIR,build,,,,,,,KUNLUN_RUNTIME_LIBDIR,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加,,
+KUNLUN_SET_ROWS_GENERIC,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,yes,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_SET_ROWS_GENERIC,L/bench/set-rows-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+KUNLUN_SET_ROWS_START,test,library-test,バックエンド機能ゲート,C,テスト専用へ隔離,no,本番名前空間にテスト/ベンチ用変数が混在。テスト専用prefixへ移す。,K200_TEST_SET_ROWS_START,L/bench/set-rows-bench.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,v4,,
+KUNLUN_SYSFS,build,,,,,,,KUNLUN_SYSFS,vendor/KunlunK200/setup/install.sh,/sys/module/kunlun,継続,BUILD,ビルド・導入専用,build,0,1a追加,,
+KUNLUN_TP_ACCURACY_TRACE,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_TP_DOWN_G1,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_DUPLEX,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_FA,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_FA_MAX_COMPONENT,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_FFN_CHAIN,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_FULLGRAPH,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_FUSED_H16,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_HYBRID,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_L3_NW,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_L3_RES,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_LMHEAD_LF,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_LMHEAD_Q4,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_LOOKAHEAD,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_OVL_P2P,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP,runtime,llama,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP_CD_DN,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP_CD_G,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP_CD_K,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP_CD_Q,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP_CD_WO,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP_DEBUG,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_TP_PP_DN256,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP_DNK2,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP_FP16_P2P,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP_FULL,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP_OVL_P2P,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_PP_PROF,runtime,library|llama,TP/PP・W8/V7・Single-PD高速化,C,所有権統一,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+KUNLUN_TP_PUSH_P2P,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_QKV1,runtime,library|llama,TP/PP・W8/V7・Single-PD高速化,B,所有権統一,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_QKV1_DED,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_RFW,runtime,library|llama,TP/PP・W8/V7・Single-PD高速化,B,所有権統一,no,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_RFW_LONG,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_RMS,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_TRANSPORT_CHECK,runtime,llama,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,設定なし,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_TP_W60,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_V7_GEMV,runtime,library|library-test,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_V7_WAVE102,runtime,library|library-test,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_V7_WAVE60,runtime,library|library-test,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_W60_CHAIN,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_W8_PERROW,runtime,library,TP/PP・W8/V7・Single-PD高速化,C,削除候補,no,深い性能チューニング/実験用。検証済み既定値に固定し、不要化を確認して削除する。,廃止,なし,全行,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_W8_PP,runtime,library|library-test,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,GGML_KUNLUN_WEIGHT_PROFILE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,v7,Step 1b,ENV HOST NEG MATRIX,5プロファイル内包,retired,0,v4,,
+KUNLUN_W8_PT,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_W8_QUANT_SDNN,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_W8_SCRATCH_HBM,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,0,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_W8_SCRATCH_MB,runtime,library,TP/PP・W8/V7・Single-PD高速化,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,8,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_WO_PT,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,廃止,なし,1,Step 1b,ENV MATRIX,既定固定して削除,retired,0,v4,,
+KUNLUN_XDNN,build,,,,,,,KUNLUN_XDNN,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加,,
+KUNLUN_XDNN_INCLUDE,build,,,,,,,KUNLUN_XDNN_INCLUDE,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加,,
+KUNLUN_XDNN_LIBDIR,build,,,,,,,KUNLUN_XDNN_LIBDIR,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加,,
+KUNLUN_XDNN_SWIGLU,runtime,library,バックエンド機能ゲート,B,維持,yes,既定動作・互換性に影響する機能ゲート。移行期間は残す。,kunlun::ExecutionOption::xdnn_swiglu,L/src/k200.cpp,1,Step 1b（環境変数）,ENV TEST MATRIX,環境変数廃止・数値比較試験のみC++スコープ注入,cpp-test,0,v4,L/src/k200.cpp,examples/kunlun/swiglu-test.cpp
+KUNLUN_XPUAPI,build,,,,,,,KUNLUN_XPUAPI,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加,,
+KUNLUN_XPURT,build,,,,,,,KUNLUN_XPURT,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,1,1a追加,,
+KUNLUN_XRE,build,,,,,,,KUNLUN_XRE,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加,,
+KUNLUN_XTDK,build,,,,,,,KUNLUN_XTDK,vendor/KunlunK200/CMakeLists.txt,CMake 探索・導出,継続,BUILD,ビルド・導入専用,build,0,1a追加,,
+KV_BENCH_INTERLEAVED,test,,,,,,,K200_TEST_KV_BENCH_INTERLEAVED,L/bench/flash-kv-dma-compat.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+KV_BENCH_KV_ONLY,test,,,,,,,K200_TEST_KV_BENCH_KV_ONLY,L/bench/flash-kv-dma-compat.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+KV_BENCH_NONFINITE,test,,,,,,,K200_TEST_KV_BENCH_NONFINITE,L/bench/flash-kv-dma-compat.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+KV_BENCH_TRACKED,test,,,,,,,K200_TEST_KV_BENCH_TRACKED,L/bench/flash-kv-dma-compat.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+KV_DMA_CANDIDATE,test,,,,,,,K200_TEST_KV_DMA_CANDIDATE,L/bench/flash-kv-dma-api.cpp | L/bench/flash-kv-dma-compat.cpp | L/bench/flash-kv-dma-final-api.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+KV_GROUP,test,,,,,,,K200_TEST_KV_GROUP,L/bench/flash-kv-dma-unit.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+KV_LAYOUT_DUMP,test,,,,,,,K200_TEST_KV_LAYOUT_DUMP,L/bench/flash-kv-dma-compat.cpp,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+PADDLE_CPU,test,,,,,,,K200_TEST_PADDLE_CPU,L/examples/paddle_resnet50.py,未設定,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+TP_FG_PROF,runtime,llama,その他,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+TP_PROF,runtime,llama,その他,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+TP_PROF_KERN,runtime,library,その他,C,統合（将来削除）,no,診断・計測専用。単一のトレース設定へ統合する。,GGML_KUNLUN_TRACE,ggml/src/ggml-kunlun/ggml-kunlun.cpp / Config::parse,0,Step 1b,ENV TRACE,診断統合,retired,0,v4,,
+XDNN,build,library-test|build,ビルド依存SDK,A,維持,yes,CMakeが読む外部SDKパス。ビルドに必須。,XDNN,vendor/KunlunK200/CMakeLists.txt,未設定,継続,BUILD,ビルド・導入専用,build,15,v4,,
+XPU_SMI,test,,,,,,,K200_TEST_XPU_SMI,L/bench/monitor.py | L/bench/run.sh,xpu_smi,Step 1b,ENV TEST,テスト専用,test,0,1a追加,,
+XRE,build,library-test|build,ビルド依存SDK,A,維持,yes,CMakeが読む外部SDKパス。ビルドに必須。,XRE,vendor/KunlunK200/CMakeLists.txt,/usr/local/xpu-4.33.0,継続,BUILD,ビルド・導入専用,build,18,v4,,
+XTDK_DIR,build,library-test|build,ビルド依存SDK,A,維持,yes,CMakeが読む外部SDKパス。ビルドに必須。,XTDK_DIR,vendor/KunlunK200/CMakeLists.txt,未設定,継続,BUILD,ビルド・導入専用,build,18,v4,,
+K200_TEST_Q4_ACT_PROFILE,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_Q4_ACT_PROFILE,tools/kunlun-mac-dma/audit-stage.cpp | tools/kunlun-profiling/audit.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b,,
+K200_TEST_TP_ACCURACY_TRACE,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_TP_ACCURACY_TRACE,ggml/src/ggml-kunlun/test-layer.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b,,
+K200_TEST_TP_TRANSPORT_CHECK,test,,,,,,独立した試験の入力。推論時は参照しない。,K200_TEST_TP_TRANSPORT_CHECK,ggml/src/ggml-kunlun/test-ffn.cpp,未設定,新設,ENV TEST,テスト専用,test,0,1b,,

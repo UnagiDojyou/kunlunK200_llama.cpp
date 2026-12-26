@@ -77,12 +77,6 @@ ConfigScope::~ConfigScope() { active = previous; }
 
 namespace {
 using ggml_kunlun::current;
-// Keep explicit overrides, including 0, and apply the production default when unset.
-static const char * kunlun_default_on(kunlun::ExecutionOption name) {
-    const char * setting = kunlun::execution_option(name);
-    return setting ? setting : "1";
-}
-
 std::recursive_mutex & runtime_mutex = kunlun::runtime_mutex();
 std::atomic<size_t> split_matmuls;
 std::atomic<size_t> common_paths[2][8], common_uploads[2], common_upload_bytes[2], common_regions[2], common_region_bytes[2];
@@ -945,6 +939,7 @@ void set_rows(backend_context * ctx, ggml_tensor * dst) {
     p.index_extent[0]=idx->ne[1]; p.index_extent[1]=idx->ne[2];
     p.source_bytes=ggml_type_size(src->type); p.index_bytes=ggml_type_size(idx->type); p.destination_rows=dst->ne[1];
     std::vector<int64_t> targets;
+    bool indices_in_order = true;
     if (!contiguous_cache_rows(dst,src,idx,indices,p)) {
     targets.resize(src->ne[1]);
     for (int64_t i3=0;i3<src->ne[3];++i3) for (int64_t i2=0;i2<src->ne[2];++i2) {
@@ -956,11 +951,14 @@ void set_rows(backend_context * ctx, ggml_tensor * dst) {
             if (target < 0 || target >= dst->ne[1]) GGML_ABORT("SET_ROWS %s index %lld outside [0,%lld)",dst->name,(long long)target,(long long)dst->ne[1]);
             targets[row]=target;
         }
-        if (!std::is_sorted(targets.begin(),targets.end())) std::sort(targets.begin(),targets.end());
+        if (!std::is_sorted(targets.begin(),targets.end())) {
+            indices_in_order = false;
+            std::sort(targets.begin(),targets.end());
+        }
         if (std::adjacent_find(targets.begin(),targets.end()) != targets.end()) { set_rows_legacy(dst); return; }
     }
     }
-    bool tracked=!p.cache_features&&kunlun::kv_max_set_rows(ctx->kv,ctx->id,dst->data,ggml_nbytes(dst),src->data,ggml_nbytes(src),idx->data,ggml_nbytes(idx),p,targets.data(),targets.size());
+    bool tracked=!p.cache_features&&kunlun::kv_max_set_rows(ctx->kv,ctx->id,dst->data,ggml_nbytes(dst),src->data,ggml_nbytes(src),idx->data,ggml_nbytes(idx),p,targets.data(),targets.size(),indices_in_order);
     if(tracked)return;
     bool ok=kunlun::set_rows_f16(ctx->kv,ctx->id,dst->data,ggml_nbytes(dst),src->data,ggml_nbytes(src),idx->data,ggml_nbytes(idx),p);
     if (!ok) GGML_ABORT("SET_ROWS %s device index validation failed on PD%d",dst->name,ctx->id);

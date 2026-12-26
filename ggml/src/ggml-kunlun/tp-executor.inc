@@ -624,6 +624,7 @@ int tp_kv_update(TPGroupExecutor * g, ggml_tensor ** t, const TPShardDescriptor 
     if (!ggml_are_same_shape(t[0],t[1]) || !ggml_are_same_shape(t[0]->src[0],t[1]->src[0])) return 0;
     const auto begin=tp_now();
     std::array<int64_t,512> targets{};
+    bool indices_in_order = true;
     {
         K200_DIAG_SCOPE(index_diag,"tp.kv","index",index->name);
         // Meta writes both child inputs from the same logical input. The nodes borrow it for this invocation only.
@@ -637,15 +638,16 @@ int tp_kv_update(TPGroupExecutor * g, ggml_tensor ** t, const TPShardDescriptor 
                 return -1;
             }
         }
-        std::sort(targets.begin(),targets.begin()+rows);
+        indices_in_order = std::is_sorted(targets.begin(),targets.begin()+rows);
+        if (!indices_in_order) std::sort(targets.begin(),targets.begin()+rows);
         if (std::adjacent_find(targets.begin(),targets.begin()+rows)!=targets.begin()+rows) return 0;
     }
     {
         K200_DIAG_SCOPE(write_diag,"tp.kv","pair",index->name);
         g->last_kv_targets.assign(targets.begin(), targets.begin() + rows);
-        g->kv_pos_identity = (rows > 0);
+        g->kv_pos_identity = indices_in_order && rows > 0;
         for (int ti = 0; ti < rows; ++ti) if (targets[ti] != targets[0] + (int64_t)ti) { g->kv_pos_identity = false; break; }
-        if (!kunlun::kv_set_rows_pair(jobs,targets.data(),rows)) return -1;
+        if (!kunlun::kv_set_rows_pair(jobs,targets.data(),rows,indices_in_order)) return -1;
     }
     ++g->parallel_nodes;
     tp_record(g,TP_KV,begin);
@@ -888,8 +890,7 @@ ggml_status tp_compute_group(void * opaque,ggml_cgraph ** graphs,
     }
     ++g->groups;
     const bool fuse_gate_glu = !tp_serial() && tp_ffn_enabled();
-    const char * rms_mode = kunlun::execution_option(kunlun::ExecutionOption::rms_norm);
-    const bool ew_chain = !tp_serial() && !(rms_mode && std::strcmp(rms_mode,"legacy")==0);
+    const bool ew_chain = !tp_serial();
     for (size_t i=0;i<n;++i) {
         if(tp_v7_attn(g,graphs,descriptors,i,n)){ i+=18; continue; }
         {

@@ -8,6 +8,7 @@
 #include <map>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 using kunlun::Q4Layout;
@@ -124,7 +125,6 @@ static void host_test() {
     config.weights.profile = P::w8;
     {
         ggml_kunlun::ConfigScope scope(config);
-        config.weights = {};
         EXPECT(kunlun::current_weights().pp_w8());
     }
     EXPECT(kunlun::current_weights().profile == kunlun::default_weights().profile);
@@ -138,7 +138,12 @@ static void device_test() {
     using getter = const kunlun::CommonQ4Weight * (*)(const ggml_tensor *);
     auto get = (getter) ggml_backend_reg_get_proc_address(reg,"ggml_backend_kunlun_tp_weight_handle");
     EXPECT(get != nullptr);
+    const char * name = "GGML_KUNLUN_WEIGHT_PROFILE";
+    const char * previous = std::getenv(name);
+    const bool had_profile = previous != nullptr;
+    const std::string saved = previous ? previous : "";
     for (bool fallback : {false,true}) {
+        EXPECT(setenv(name, "gu", 1) == 0);
         ggml_kunlun::Config config;
         config.weights.profile = kunlun::WeightProfile::gu;
         config.weights.allow_w8_fallback = fallback;
@@ -148,7 +153,6 @@ static void device_test() {
         ggml_set_name(t,"blk.2.ffn_gate.weight");
         auto * buft = ggml_backend_dev_buffer_type(device);
         const size_t bytes = ggml_backend_buft_get_alloc_size(buft,t);
-        config.weights = {};
         EXPECT(bytes == size_t(4096)*11008/(fallback ? 1 : 2));
         auto * buffer = ggml_backend_alloc_ctx_tensors_from_buft(ctx,buft);
         EXPECT(buffer && !get(t));
@@ -158,20 +162,35 @@ static void device_test() {
             // A single large block per row forces >2% error with a shared W4 scale.
             raw[i+1] = (i % (128*18)) ? 0x2c : 0x3c;
         }
-        bool rejected = false;
-        try { ggml_backend_tensor_set(t,raw.data(),0,raw.size()); }
-        catch (const std::runtime_error & e) {
-            if (!std::strstr(e.what(),"NMSE")) throw;
-            rejected = true;
+        const kunlun::CommonQ4Weight * published = nullptr;
+        {
+            ggml_kunlun::Config other;
+            other.weights.profile = kunlun::WeightProfile::v7;
+            other.weights.allow_w8_fallback = !fallback;
+            ggml_kunlun::ConfigScope changed(other);
+            EXPECT(setenv(name, "v7", 1) == 0);
+            EXPECT(kunlun::current_weights().profile == kunlun::WeightProfile::v7);
+            EXPECT(kunlun::current_weights().allow_w8_fallback == !fallback);
+            bool rejected = false;
+            try { ggml_backend_tensor_set(t,raw.data(),0,raw.size()); }
+            catch (const std::runtime_error & e) {
+                if (!std::strstr(e.what(),"NMSE")) throw;
+                rejected = true;
+            }
+            EXPECT(rejected != fallback);
+            published = get(t);
+            if (fallback) EXPECT(published && published->effective() == Q4Layout::pp8);
+            else EXPECT(!published);
         }
-        EXPECT(rejected != fallback);
-        config.weights.allow_w8_fallback = !fallback;
-        if (fallback) EXPECT(get(t) && get(t)->effective() == Q4Layout::pp8);
-        else EXPECT(!get(t));
+        EXPECT(kunlun::current_weights().profile == kunlun::WeightProfile::gu);
+        EXPECT(kunlun::current_weights().allow_w8_fallback == fallback);
+        EXPECT(get(t) == published);
+        if (published) EXPECT(published->effective() == Q4Layout::pp8);
         ggml_backend_buffer_free(buffer);
         ggml_free(ctx);
     }
-    std::puts("PASS PD0: frozen sizes, NMSE rejection without publication, reserved W8 fallback");
+    EXPECT((had_profile ? setenv(name, saved.c_str(), 1) : unsetenv(name)) == 0);
+    std::puts("PASS PD0: nested scope, frozen sizes, NMSE rejection without publication, reserved W8 fallback");
 }
 
 static void capacity_test(const char * model) {
