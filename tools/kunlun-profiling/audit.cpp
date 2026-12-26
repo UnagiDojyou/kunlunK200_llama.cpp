@@ -105,7 +105,7 @@ bool attention_rope(Kernel &k,int id,void *y,size_t yb,const void *a,size_t ab,c
 }
 }
 
-#include "k200-diag.h"
+#include "../../ggml/src/ggml-kunlun/k200-diag.h"
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <vector>

@@ -4,7 +4,7 @@
 static void emit_events();
 #include "xpu/runtime.h"
 #include "k200-profile.h"
-#include "k200-diag.h"
+#include "../../ggml/src/ggml-kunlun/k200-diag.h"
 #include <dlfcn.h>
 #include <algorithm>
 #include <atomic>

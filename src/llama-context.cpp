@@ -1,6 +1,4 @@
-#include "ggml-kunlun.h"
 #include "llama-context.h"
-#include "../ggml/src/k200-diag.h"
 #include "../ggml/src/ggml-backend-impl.h"
 
 #include "ggml.h"
@@ -181,9 +179,7 @@ llama_context::llama_context(
     //     may need to be backend-dependent
     LLAMA_LOG_INFO("%s: constructing llama_context\n", __func__);
 
-    const auto * kunlun = model.kunlun_config ? ggml_kunlun_get_hooks() : nullptr;
-    std::unique_ptr<void, void (*)(void *)> kunlun_scope(
-        kunlun ? kunlun->bind(model.kunlun_config.get()) : nullptr, kunlun ? kunlun->unbind : nullptr);
+    auto backend_scope = model.execution.bind();
 
     t_start_us = model.t_start_us;
     t_load_us  = model.t_load_us;
@@ -1512,13 +1508,10 @@ bool llama_context::set_adapter_cvec(
 }
 
 llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, llm_graph_type gtype, llama_memory_context_i * mctx, ggml_status & ret) {
-    {
-        K200_DIAG_SCOPE(memory, "graph.transition", "kv_apply");
-        if (mctx && !mctx->apply()) {
-            LLAMA_LOG_ERROR("%s: failed to apply memory context\n", __func__);
-            ret = GGML_STATUS_FAILED;
-            return nullptr;
-        }
+    if (mctx && !mctx->apply()) {
+        LLAMA_LOG_ERROR("%s: failed to apply memory context\n", __func__);
+        ret = GGML_STATUS_FAILED;
+        return nullptr;
     }
 
     auto * res = get_gf_res_prev();
@@ -1528,7 +1521,7 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
     // in order to correctly reuse a graph, it's full topology has to be uniquely determined by these parameters
     const auto gparams = graph_params(res, ubatch, mctx, gtype);
 
-    const bool graph_timing = model.get_split_state_ud.kunlun && ggml_kunlun_trace() == 2;
+    const bool graph_timing = model.execution.timing();
     if (!graph_reuse_disable && gf_res_prev_active == res && res->can_reuse(gparams)) {
         if (graph_timing) {
             const auto * mask = ggml_graph_get_tensor(gf, "attn_inp_kq_mask");
@@ -1556,16 +1549,13 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
 
         const int64_t build_start = graph_timing ? ggml_time_us() : 0;
         {
-            K200_DIAG_SCOPE(build, "graph.builder", "model", "", ubatch.n_tokens);
-            const bool supported_graph = model.get_split_state_ud.kunlun && model.arch == LLM_ARCH_LLAMA &&
-                model.type == LLM_TYPE_7B && model.ftype() == LLAMA_FTYPE_MOSTLY_Q4_0 &&
+            const bool supported_graph = model.execution.caps.batch_placement &&
                 model.n_gpu_layers() > model.hparams.n_layer_all &&
                 gtype == LLM_GRAPH_TYPE_DEFAULT && !cparams.training && !cparams.embeddings &&
                 !cparams.embeddings_nextn && !cparams.cb_eval && sampling.samplers.empty() && loras->empty();
             const bool supported_pp = supported_graph && ubatch.n_tokens >= 32;
             const bool supported_decode = supported_graph && mctx && ubatch.n_tokens == 1 && ubatch.n_seqs_unq == 1 &&
-                n_outputs == 1 && model.output && model.output->type == GGML_TYPE_Q6_K &&
-                model.output->ne[0] == 4096 && model.output->ne[1] == 32000;
+                n_outputs == 1 && model.output;
             if (supported_pp || supported_decode) {
                 graph_placements placements;
                 auto deferred_params = gparams;
@@ -1576,7 +1566,6 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
 
                 bool retry_inline = supported_decode && !gf;
                 if (gf && !placements.empty()) {
-                    K200_DIAG_SCOPE(placement, "graph.placement", "batched", "", placements.size());
                     // Probe the completed metadata. Discard these hypothetical children before allocation.
                     const auto backend = placements.front().second;
                     std::unique_ptr<ggml_backend_meta_probe_scope, decltype(&ggml_backend_meta_probe_end)> probe(
@@ -1592,7 +1581,6 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
                 }
                 if (retry_inline) {
                     // Clear the abandoned placements after the probe arena has been released.
-                    K200_DIAG_SCOPE(rollback, "graph.transition", "rollback");
                     ggml_backend_sched_reset(sched.get());
                     res->reset();
                     gf = model.build_graph(gparams);
@@ -1618,12 +1606,11 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
 
         // This inference graph returns raw logits to the host. Keep other outputs and samplers mirrored.
         auto * logits_tensor = res->get_logits();
-        if (model.get_split_state_ud.kunlun && gtype == LLM_GRAPH_TYPE_DEFAULT && sampling.samplers.empty() &&
-            !cparams.embeddings && !cparams.embeddings_nextn && model.output && model.output->type == GGML_TYPE_Q6_K &&
+        if (model.execution.cooperative && gtype == LLM_GRAPH_TYPE_DEFAULT && sampling.samplers.empty() &&
+            !cparams.embeddings && !cparams.embeddings_nextn && model.output &&
             logits_tensor && logits_tensor->op == GGML_OP_MUL_MAT && logits_tensor->src[0] == model.output) {
             if (ggml_backend_meta_mark_first_output(gf, logits_tensor) &&
-                    model.arch == LLM_ARCH_LLAMA && model.type == LLM_TYPE_7B &&
-                    model.ftype() == LLAMA_FTYPE_MOSTLY_Q4_0 && !cparams.cb_eval && !cparams.training &&
+                    model.execution.caps.batch_placement && !cparams.cb_eval && !cparams.training &&
                     loras->empty() && logits_tensor->ne[1] == 1) {
                 logits_tensor->flags |= GGML_TENSOR_FLAG_META_Q6_PAIR;
             }
@@ -1634,19 +1621,19 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
             return nullptr;
         }
 
-        if (model.get_split_state_ud.kunlun) {
+        if (model.execution.cooperative) {
             for (int i = 0; i < ggml_graph_n_nodes(gf); ++i) {
                 auto * node = ggml_graph_node(gf, i);
                 auto * backend = ggml_backend_sched_get_tensor_backend(sched.get(), node);
                 if (node->op != GGML_OP_NONE && (!backend || ggml_backend_get_device(backend) != model.devices.front().dev)) {
-                    LLAMA_LOG_ERROR("%s: Kunlun Tensor Split rejects non-Meta operation %s (%s)\n",
+                    LLAMA_LOG_ERROR("%s: Cooperative Tensor Split rejects non-Meta operation %s (%s)\n",
                             __func__, node->name, ggml_op_name(node->op));
                     ret = GGML_STATUS_FAILED;
                     return nullptr;
                 }
             }
-            if (ggml_kunlun_trace() == 2) {
-                LLAMA_LOG_INFO("%s: Kunlun Tensor Split M=%u nodes=%d splits=%d CPU ops=0\n",
+            if (model.execution.timing()) {
+                LLAMA_LOG_INFO("%s: Cooperative Tensor Split M=%u nodes=%d splits=%d CPU ops=0\n",
                         __func__, ubatch.n_tokens, ggml_graph_n_nodes(gf), ggml_backend_sched_get_n_splits(sched.get()));
             }
         }
@@ -1663,14 +1650,7 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
         //LLAMA_LOG_INFO("graph set inputs time: %.3f ms\n", (ggml_time_us() - t_start_us)/1000.0);
     }
 
-    const auto status = [&] {
-#ifdef K200_COMPUTE_HOOKS
-        const auto * mask = k200_diag_event ? ggml_graph_get_tensor(gf, "attn_inp_kq_mask") : nullptr;
-        const uint64_t shape = (uint64_t(mask ? mask->ne[0] : 0) << 32) | uint32_t(n_outputs);
-        K200_DIAG_SCOPE(compute_diag,"llama.compute",ubatch.n_tokens>1?"PP":"TG","",shape);
-#endif
-        return graph_compute(res->get_gf(), ubatch.n_tokens > 1);
-    }();
+    const auto status = graph_compute(res->get_gf(), ubatch.n_tokens > 1);
     if (status != GGML_STATUS_SUCCESS) {
         LLAMA_LOG_ERROR("%s: failed to compute graph, compute status: %d\n", __func__, status);
         ret = status;
@@ -1922,15 +1902,15 @@ static bool needs_raw_logits(const llama_ubatch & ubatch, const std::map<llama_s
 }
 
 int llama_context::decode(const llama_batch_ext & batch_inp) {
-    if (model.get_split_state_ud.kunlun) {
+    if (model.execution.cooperative) {
         for (const auto & token : batch_inp.tokens) {
             if (token.has_embd || token.has_state || token.seq_ids.size() != 1 || *token.seq_ids.begin() != 0) {
-                LLAMA_LOG_ERROR("%s: Kunlun Tensor Split requires token input for sequence 0\n", __func__);
+                LLAMA_LOG_ERROR("%s: Cooperative Tensor Split requires token input for sequence 0\n", __func__);
                 return -1;
             }
         }
         if (!cparams.causal_attn || !loras->empty()) {
-            LLAMA_LOG_ERROR("%s: Kunlun Tensor Split requires causal attention without adapters\n", __func__);
+            LLAMA_LOG_ERROR("%s: Cooperative Tensor Split requires causal attention without adapters\n", __func__);
             return -1;
         }
     }
@@ -2978,7 +2958,6 @@ llm_graph_cb llama_context::graph_get_cb(graph_placements * deferred) const {
                         if (deferred) {
                             deferred->emplace_back(cur, backend.get());
                         } else {
-                            K200_DIAG_SCOPE(placement, "graph.placement", "inline", cur->name);
                             if (ggml_backend_supports_op(backend.get(), cur)) {
                                 ggml_backend_sched_set_tensor_backend(sched.get(), cur, backend.get());
                             }
@@ -3635,8 +3614,8 @@ bool llama_context::state_load_file(const char * filepath, llama_token * tokens_
 }
 
 bool llama_context::state_save_file(const char * filepath, const llama_token * tokens, size_t n_token_count) {
-    if (model.get_split_state_ud.kunlun) {
-        throw std::runtime_error("Kunlun Tensor Split KV state export is unsupported");
+    if (model.execution.cooperative) {
+        throw std::runtime_error("Cooperative Tensor Split KV state export is unsupported");
     }
     llama_file file(filepath, "wb");
 
@@ -3709,8 +3688,8 @@ size_t llama_context::state_seq_load_file(llama_seq_id seq_id, const char * file
 }
 
 size_t llama_context::state_seq_save_file(llama_seq_id seq_id, const char * filepath, const llama_token * tokens, size_t n_token_count) {
-    if (model.get_split_state_ud.kunlun) {
-        throw std::runtime_error("Kunlun Tensor Split KV state export is unsupported");
+    if (model.execution.cooperative) {
+        throw std::runtime_error("Cooperative Tensor Split KV state export is unsupported");
     }
     llama_file file(filepath, "wb");
 
@@ -4181,17 +4160,9 @@ llama_context * llama_init_from_model(
         }
     }
 
-    if (model->get_split_state_ud.kunlun) {
-        if (params.n_ctx == 0) {
-            params.n_ctx = 1024;
-        }
-        if (params.n_ctx > 1024 || params.n_seq_max != 1 || !params.offload_kqv ||
-            params.type_k != GGML_TYPE_F16 || params.type_v != GGML_TYPE_F16 ||
-            (params.n_ubatch != 1 && params.n_ubatch != 128 && params.n_ubatch != 256 && params.n_ubatch != 512) || params.n_batch < params.n_ubatch ||
-            params.embeddings) {
-            LLAMA_LOG_ERROR("%s: Kunlun Tensor Split requires one sequence, F16 KV on device, context <= 1024 and ubatch 1, 128, 256 or 512\n", __func__);
-            return nullptr;
-        }
+    if (const auto * error = model->execution.validate(params)) {
+        LLAMA_LOG_ERROR("%s: %s\n", __func__, error);
+        return nullptr;
     }
 
     if ((model->hparams.is_mla() || model->arch == LLM_ARCH_DEEPSEEK4) && params.type_k != params.type_v) {

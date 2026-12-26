@@ -1,6 +1,4 @@
-#include "ggml-kunlun.h"
-#include <atomic>
-#include "k200-diag.h"
+#include "ggml-backend-policy.h"
 // Note: porting this file to C++ is a work in progress
 
 #ifdef _WIN32
@@ -421,7 +419,6 @@ void ggml_backend_tensor_set_async(ggml_backend_t backend, struct ggml_tensor * 
 }
 
 void ggml_backend_tensor_get_async(ggml_backend_t backend, const struct ggml_tensor * tensor, void * data, size_t offset, size_t size) {
-    K200_DIAG_SCOPE(diag,"tensor.get_async",tensor->name,"",size);
     GGML_ASSERT(backend);
     GGML_ASSERT(tensor);
     GGML_ASSERT(tensor->data != NULL && "tensor not allocated");
@@ -478,7 +475,6 @@ void ggml_backend_tensor_get_2d_async(ggml_backend_t backend, const struct ggml_
 }
 
 void ggml_backend_tensor_set(struct ggml_tensor * tensor, const void * data, size_t offset, size_t size) {
-    K200_DIAG_SCOPE(diag,"tensor.set",tensor->name,"",size);
     GGML_ASSERT(tensor);
     ggml_backend_buffer_t buf = tensor->view_src ? tensor->view_src->buffer : tensor->buffer;
     GGML_ASSERT(buf != NULL && "tensor buffer not set");
@@ -494,7 +490,6 @@ void ggml_backend_tensor_set(struct ggml_tensor * tensor, const void * data, siz
 }
 
 void ggml_backend_tensor_get(const struct ggml_tensor * tensor, void * data, size_t offset, size_t size) {
-    K200_DIAG_SCOPE(diag,"tensor.get",tensor->name,"",size);
     GGML_ASSERT(tensor);
     ggml_backend_buffer_t buf = tensor->view_src ? tensor->view_src->buffer : tensor->buffer;
     GGML_ASSERT(buf != NULL && "tensor buffer not set");
@@ -570,7 +565,6 @@ void ggml_backend_tensor_memset(struct ggml_tensor * tensor, uint8_t value, size
 }
 
 void ggml_backend_synchronize(ggml_backend_t backend) {
-    K200_DIAG_SCOPE(diag,"backend.sync",ggml_backend_name(backend));
     GGML_ASSERT(backend);
     if (backend->iface.synchronize == NULL) {
         return;
@@ -607,7 +601,6 @@ enum ggml_status ggml_backend_graph_compute(ggml_backend_t backend, struct ggml_
 }
 
 enum ggml_status ggml_backend_graph_compute_async(ggml_backend_t backend, struct ggml_cgraph * cgraph) {
-    K200_DIAG_SCOPE(diag,"backend.graph",ggml_backend_name(backend));
     GGML_ASSERT(backend);
     return backend->iface.graph_compute(backend, cgraph);
 }
@@ -635,7 +628,6 @@ ggml_backend_dev_t ggml_backend_get_device(ggml_backend_t backend) {
 // backend copy
 
 void ggml_backend_tensor_copy(const struct ggml_tensor * src, struct ggml_tensor * dst) {
-    K200_DIAG_SCOPE(diag,"tensor.copy",src->name,dst->name,ggml_nbytes(src));
     GGML_ASSERT(ggml_are_same_layout(src, dst) && "cannot copy tensors with different layouts");
 
     if (src == dst) {
@@ -659,7 +651,6 @@ void ggml_backend_tensor_copy(const struct ggml_tensor * src, struct ggml_tensor
 }
 
 void ggml_backend_tensor_copy_async(ggml_backend_t backend_src, ggml_backend_t backend_dst, const struct ggml_tensor * src, struct ggml_tensor * dst) {
-    K200_DIAG_SCOPE(diag,"tensor.copy_async",src->name,dst->name,ggml_nbytes(src));
     GGML_ASSERT(ggml_are_same_layout(src, dst) && "cannot copy tensors with different layouts");
 
     if (src == dst) {
@@ -1223,7 +1214,6 @@ static void ggml_backend_sched_set_if_supported(ggml_backend_sched_t sched, stru
 
 // assigns backends to ops and splits the graph into subgraphs that can be computed on the same backend
 void ggml_backend_sched_split_graph(ggml_backend_sched_t sched, struct ggml_cgraph * graph) {
-    K200_DIAG_SCOPE(diag,"scheduler","split_graph");
     // reset splits
     sched->n_splits = 0;
     sched->n_graph_inputs = 0;
@@ -1773,7 +1763,6 @@ void ggml_backend_sched_split_graph(ggml_backend_sched_t sched, struct ggml_cgra
 }
 
 static bool ggml_backend_sched_alloc_splits(ggml_backend_sched_t sched) {
-    K200_DIAG_SCOPE(diag,"scheduler","alloc_splits");
     bool backend_ids_changed = false;
     for (int i = 0; i < sched->graph.n_nodes; i++) {
         if (sched->node_backend_ids[i] != sched->prev_node_backend_ids[i] &&
@@ -1847,9 +1836,9 @@ static void ggml_backend_sched_copy_input(ggml_backend_sched_t sched, struct ggm
     ggml_backend_t input_backend = ggml_backend_sched_get_tensor_backend(sched, input);
     struct ggml_tensor * input_cpy = tensor_copy(input, split_backend_id, sched->cur_copy);
     // Inactive branches have no value to copy. Keep the normal dependency waits.
-    const bool inactive_get_rows = input->op == GGML_OP_GET_ROWS &&
-        !(input->flags & GGML_TENSOR_FLAG_COMPUTE) &&
-        !strncmp(ggml_backend_name(input_backend), "KUNLUN", 6);
+    const auto * policy = !(input->flags & GGML_TENSOR_FLAG_COMPUTE) && input_backend
+            ? ggml_device_policy(ggml_backend_get_device(input_backend)) : nullptr;
+    const bool inactive_input = policy && policy->skip_inactive_copy(input);
 
     if (input->flags & GGML_TENSOR_FLAG_INPUT) {
         // inputs from the user must be copied immediately to prevent the user overwriting the data before the copy is done
@@ -1858,7 +1847,7 @@ static void ggml_backend_sched_copy_input(ggml_backend_sched_t sched, struct ggm
         } else {
             ggml_backend_synchronize(split_backend);
         }
-        if (!inactive_get_rows) ggml_backend_tensor_copy(input, input_cpy);
+        if (!inactive_input) ggml_backend_tensor_copy(input, input_cpy);
         return;
     }
 
@@ -1869,26 +1858,25 @@ static void ggml_backend_sched_copy_input(ggml_backend_sched_t sched, struct ggm
         ggml_backend_synchronize(split_backend);
     }
 
-    if (!inactive_get_rows && sched->callback_copy != NULL && ggml_backend_sched_is_host_weight(input) &&
+    if (!inactive_input && sched->callback_copy != NULL && ggml_backend_sched_is_host_weight(input) &&
         sched->callback_copy(split_backend, input, input_cpy, &split->graph, sched->callback_copy_user_data)) {
         return;
     }
 
     // try async copy, but if not possible, we can still use a sync copy without synchronizing the dst backend, since we handle the synchronization here with multiple copies and events
     // TODO: add public function to facilitate this, since applications do not have direct access to the backend interface
-    if (inactive_get_rows || !split_backend->iface.cpy_tensor_async || !split_backend->iface.cpy_tensor_async(input_backend, split_backend, input, input_cpy)) {
+    if (inactive_input || !split_backend->iface.cpy_tensor_async || !split_backend->iface.cpy_tensor_async(input_backend, split_backend, input, input_cpy)) {
         ggml_backend_synchronize(input_backend);
         if (sched->events[split_backend_id][sched->cur_copy] != NULL) {
             ggml_backend_event_synchronize(sched->events[split_backend_id][sched->cur_copy]);
         } else {
             ggml_backend_synchronize(split_backend);
         }
-        if (!inactive_get_rows) ggml_backend_tensor_copy(input, input_cpy);
+        if (!inactive_input) ggml_backend_tensor_copy(input, input_cpy);
     }
 }
 
 static enum ggml_status ggml_backend_sched_compute_splits(ggml_backend_sched_t sched) {
-    K200_DIAG_SCOPE(diag,"scheduler","compute_splits");
     GGML_ASSERT(sched);
     struct ggml_backend_sched_split * splits = sched->splits;
 
@@ -2130,7 +2118,7 @@ bool ggml_backend_sched_alloc_graph(ggml_backend_sched_t sched, struct ggml_cgra
     sched->cur_copy = sched->next_copy;
     sched->next_copy = (sched->next_copy + 1) % sched->n_copies;
 
-    const bool timing = ggml_backend_is_meta(sched->backends[0]) && ggml_kunlun_trace() == 2;
+    const bool timing = ggml_backend_is_meta(sched->backends[0]) && ggml_meta_trace_enabled(sched->backends[0]);
     const int64_t start = timing ? ggml_time_us() : 0;
     ggml_backend_sched_split_graph(sched, graph);
     const int64_t split_done = timing ? ggml_time_us() : 0;
@@ -2667,12 +2655,4 @@ static ggml_backend_buffer_type_t ggml_backend_cpu_buffer_from_ptr_type(void) {
 ggml_backend_buffer_t ggml_backend_cpu_buffer_from_ptr(void * ptr, size_t size) {
     GGML_ASSERT((uintptr_t)ptr % TENSOR_ALIGNMENT == 0 && "buffer pointer must be aligned");
     return ggml_backend_buffer_init(ggml_backend_cpu_buffer_from_ptr_type(), ggml_backend_cpu_buffer_from_ptr_i, ptr, size);
-}
-
-static std::atomic<const ggml_kunlun_hooks *> kunlun_hooks{nullptr};
-void ggml_kunlun_set_hooks(const ggml_kunlun_hooks * hooks) { kunlun_hooks.store(hooks); }
-const ggml_kunlun_hooks * ggml_kunlun_get_hooks() { return kunlun_hooks.load(); }
-int ggml_kunlun_trace(void) {
-    const auto * hooks = ggml_kunlun_get_hooks();
-    return hooks ? hooks->trace() : 0;
 }

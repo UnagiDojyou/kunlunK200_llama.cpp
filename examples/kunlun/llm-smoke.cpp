@@ -1,4 +1,4 @@
-#include "../../ggml/src/k200-diag.h"
+#include "../../ggml/src/ggml-kunlun/k200-diag.h"
 #include "llama.h"
 #include "ggml-backend.h"
 #include <algorithm>

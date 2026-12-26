@@ -1,6 +1,7 @@
 #pragma once
 
 #include "llama.h"
+#include "llama-backend-policy.h"
 #include "llama-arch.h"
 #include "llama-graph.h"
 #include "llama-hparams.h"
@@ -650,7 +651,7 @@ struct llama_device {
 struct llama_meta_device_get_split_state_userdata {
     size_t                     n_devices;
     const struct llama_model * model;
-    bool kunlun = false;
+    bool replicate_output = false;
 };
 
 struct ggml_backend_meta_split_state llama_meta_device_get_split_state(const struct ggml_tensor * tensor, void * userdata);
@@ -853,7 +854,7 @@ struct llama_model {
 
     // statically allocated context for assigning
     struct llama_meta_device_get_split_state_userdata get_split_state_ud;
-    std::shared_ptr<void> kunlun_config; // Immutable model snapshot, shared by its contexts.
+    llama_backend_policy execution;
 
     int64_t t_load_us  = 0;
     int64_t t_start_us = 0;

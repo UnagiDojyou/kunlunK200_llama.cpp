@@ -1,5 +1,5 @@
 #pragma once
-#include "k200-diag.h"
+#include "../../ggml/src/ggml-kunlun/k200-diag.h"
 #include <string>
 extern "C" void k200_profile_add(const char *,double,uint64_t);
 struct K200Scope {

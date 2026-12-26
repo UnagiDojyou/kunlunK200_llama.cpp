@@ -1,4 +1,4 @@
-#include "ggml-kunlun.h"
+#include "ggml-backend-policy.h"
 #include "ggml.h"
 #include "ggml-impl.h"
 #include "ggml-backend.h"
@@ -83,6 +83,22 @@ struct ggml_backend_meta_device_context {
             < std::tie(other.simple_devs, other.get_split_state, other.get_split_state_ud);
     }
 };
+
+static bool meta_device_trace(ggml_backend_dev_t dev) {
+    const auto & children = static_cast<const ggml_backend_meta_device_context *>(dev->context)->simple_devs;
+    for (auto * child : children) {
+        const auto * policy = ggml_device_policy(child);
+        if (policy && policy->trace() == 2) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ggml_meta_trace_enabled(ggml_backend_t backend) {
+    return meta_device_trace(ggml_backend_get_device(backend));
+}
+
 
 static bool ggml_backend_dev_is_meta(ggml_backend_dev_t dev);
 
@@ -1815,7 +1831,7 @@ static ggml_backend_buffer_t ggml_backend_meta_buffer_type_alloc_buffer(ggml_bac
         GGML_ASSERT(bufs.back() != nullptr);
         const size_t child_size = ggml_backend_buffer_get_size(bufs.back());
         max_size = std::max(max_size, child_size);
-        if (ggml_kunlun_trace() == 2) {
+        if (meta_device_trace(ggml_backend_buft_get_device(buft))) {
             GGML_LOG_INFO("META_BUFFER_ALLOC child=%zu bytes=%zu\n", i, child_size);
         }
     }
@@ -1931,18 +1947,18 @@ struct ggml_backend_meta_probe_scope {
 static thread_local ggml_backend_meta_probe_scope * meta_probe_scope = nullptr;
 
 ggml_backend_meta_probe_scope * ggml_backend_meta_probe_begin(const ggml_backend_t * backends, size_t count) {
-    const bool kunlun = std::any_of(backends, backends + count, [](ggml_backend_t b) {
-        if (!ggml_backend_is_meta(b)) {
-            return false;
+    bool enable_reuse = false;
+    bool enable_timing = false;
+    for (size_t i = 0; i < count; ++i) {
+        if (!ggml_backend_is_meta(backends[i])) {
+            continue;
         }
-        const auto * meta = static_cast<const ggml_backend_meta_device_context *>(ggml_backend_get_device(b)->context);
-        const auto & devices = meta->simple_devs;
-        return devices.size() == 2 &&
-            std::strcmp(ggml_backend_dev_name(devices[0]), "KUNLUN0") == 0 &&
-            std::strcmp(ggml_backend_dev_name(devices[1]), "KUNLUN1") == 0;
-    });
-    const bool enable_reuse = kunlun;
-    const bool enable_timing = ggml_kunlun_trace() == 2;
+        auto * dev = ggml_backend_get_device(backends[i]);
+        enable_timing |= meta_device_trace(dev);
+        const auto & children = static_cast<const ggml_backend_meta_device_context *>(dev->context)->simple_devs;
+        const auto * policy = children.empty() ? nullptr : ggml_device_policy(children.front());
+        enable_reuse |= policy && policy->reuse_probes(children.data(), children.size());
+    }
     if (!enable_reuse && !enable_timing) {
         return nullptr;
     }
@@ -1990,10 +2006,9 @@ static bool ggml_backend_meta_child_probe_impl(ggml_backend_dev_t dev, const ggm
     }
 
     // Only host metadata is allocated. No buffer init hook or SDK call is made.
-    constexpr bool attention = true;
     constexpr size_t limit = 4096;
     auto * scope = meta_probe_scope;
-    const bool share = scope && scope->reuse && attention;
+    const bool share = scope && scope->reuse;
     std::unique_ptr<ggml_backend_meta_probe_frame> local;
     auto & arena = share ? scope->frame : local;
     if (!arena || arena->dev != dev) {
@@ -2051,12 +2066,12 @@ static bool ggml_backend_meta_child_probe_impl(ggml_backend_dev_t dev, const ggm
                     ggml_backend_meta_device_supports_buft(dev, t->buffer->buft);
                 const bool host_input = t->op == GGML_OP_NONE && !t->view_src &&
                     (t->flags & GGML_TENSOR_FLAG_INPUT) && ggml_backend_buffer_is_host(t->buffer);
-                if (!attention || (!weight_probe && !host_input)) return nullptr;
+                if (!weight_probe && !host_input) return nullptr;
             }
         }
         if(!bounded_layout(t))return nullptr;
         if(t->view_src || !ggml_is_contiguous(t)) {
-            if(!attention || !t->view_src ||
+            if(!t->view_src ||
                (t->type!=GGML_TYPE_F32 && t->type!=GGML_TYPE_F16 && t->type!=GGML_TYPE_I32 && t->type!=GGML_TYPE_I64))return nullptr;
             auto * root=t->view_src;
             if(!bounded_layout(root) || root->view_src || root->type!=t->type || t->view_offs>ggml_nbytes(root) || ggml_nbytes(t)>ggml_nbytes(root)-t->view_offs)return nullptr;
@@ -2066,7 +2081,7 @@ static bool ggml_backend_meta_child_probe_impl(ggml_backend_dev_t dev, const ggm
             case GGML_OP_MUL:case GGML_OP_SCALE:case GGML_OP_RMS_NORM:break;
             case GGML_OP_VIEW:case GGML_OP_RESHAPE:case GGML_OP_PERMUTE:case GGML_OP_CONT:
             case GGML_OP_ROPE:case GGML_OP_FLASH_ATTN_EXT:case GGML_OP_SET_ROWS:case GGML_OP_GET_ROWS:
-                if(!attention)return nullptr;break;
+                break;
             default:return nullptr;
         }
         if (ggml_used_mem(logical.get()) + ggml_tensor_overhead() > arena->params.mem_size) return nullptr;
@@ -2359,7 +2374,7 @@ static enum ggml_status ggml_backend_meta_graph_compute(ggml_backend_t backend, 
 
     // If the previous cgraph had a defined UID it can be used to skip rebuilding the subgraphs per simple backend.
     const bool needs_rebuild = (cgraph->uid == 0) || (cgraph->uid != backend_ctx->uid);
-    const bool trace_rebuild = needs_rebuild && ggml_kunlun_trace() == 2;
+    const bool trace_rebuild = needs_rebuild && ggml_meta_trace_enabled(backend);
     const int64_t rebuild_start = trace_rebuild ? ggml_time_us() : 0;
 
     bool max_nnodes_raised = false;

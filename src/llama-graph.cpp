@@ -1,6 +1,5 @@
-#include "ggml-kunlun.h"
+#include "llama-backend-policy.h"
 #include "llama-graph.h"
-#include "../ggml/src/k200-diag.h"
 
 #include "llama-impl.h"
 #include "llama-model.h"
@@ -70,11 +69,6 @@ static bool can_reuse_kq_mask(
 
 // impl
 
-static bool kunlun_prune_mixed_requested() {
-    const auto * hooks = ggml_kunlun_get_hooks();
-    return !hooks || hooks->prune_mixed();
-}
-
 void llm_graph_input_embd::set_input(const llama_ubatch * ubatch) {
     if (ubatch->token) {
         const int64_t n_tokens = ubatch->n_tokens;
@@ -134,8 +128,8 @@ static int64_t llm_graph_n_tok_rows(const llama_ubatch & ubatch) {
 }
 
 bool llm_graph_input_embd::can_reuse(const llm_graph_params & params) {
-    if (kunlun_prune_mode >= 0 && kunlun_prune_mode != int(kunlun_prune_mixed_requested())) return false;
-    if (kunlun_token_only && (!params.ubatch.token || params.ubatch.embd || params.ubatch.is_mixed() || params.ubatch.embd_state)) return false;
+    if (prune_mixed && prune_mode != int(prune_mixed())) return false;
+    if (token_only && (!params.ubatch.token || params.ubatch.embd || params.ubatch.is_mixed() || params.ubatch.embd_state)) return false;
     bool res = true;
 
     res &= (!params.ubatch.token) || (tokens && tokens->ne[0] == params.ubatch.n_tokens);
@@ -2582,7 +2576,7 @@ ggml_tensor * llm_graph_context::build_moe_cache_slots(
 }
 
 // input embeddings with optional lora
-ggml_tensor * llm_graph_context::build_inp_embd(ggml_tensor * tok_embd, float tok_scale, bool kunlun_tensor) const {
+ggml_tensor * llm_graph_context::build_inp_embd(ggml_tensor * tok_embd, float tok_scale, bool force_tokens) const {
     const int64_t n_embd_inp = hparams.n_embd_inp();
     const int64_t n_embd     = hparams.n_embd;
 
@@ -2590,17 +2584,21 @@ ggml_tensor * llm_graph_context::build_inp_embd(ggml_tensor * tok_embd, float to
 
     auto inp = std::make_unique<llm_graph_input_embd>(n_embd_inp);
 
-    // Specialize only the tested Kunlun text-inference path. Other inputs keep the original graph.
-    auto *buft=tok_embd->buffer ? ggml_backend_buffer_get_type(tok_embd->buffer) : nullptr;
-    auto *device=buft ? ggml_backend_buft_get_device(buft) : nullptr;
-    const bool kunlun_eligible=arch==LLM_ARCH_LLAMA && device && !std::strncmp(ggml_backend_dev_name(device),"KUNLUN",6) &&
-        tok_embd->type==GGML_TYPE_Q4_0 && n_embd_inp==n_embd && !hdmd && (!loras || loras->empty()) &&
-        cparams.ctx_type==LLAMA_CONTEXT_TYPE_DEFAULT && !cparams.training && !cparams.embeddings && !cparams.pipeline_parallel;
-    inp->kunlun_prune_mode=kunlun_eligible ? int(kunlun_prune_mixed_requested()) : -1;
-    const bool token_only=(kunlun_tensor || inp->kunlun_prune_mode==1) && ubatch.token && !ubatch.embd && !ubatch.is_mixed() && !ubatch.embd_state;
-    inp->kunlun_token_only=token_only;
-    if (ggml_kunlun_trace() && inp->kunlun_prune_mode==1)
-        LLAMA_LOG_INFO("KUNLUN input graph: token_only=%d mixed=%d external_embd=%d tokens=%u\n",int(token_only),int(ubatch.is_mixed()),int(ubatch.embd!=nullptr),ubatch.n_tokens);
+    auto * buft = tok_embd->buffer ? ggml_backend_buffer_get_type(tok_embd->buffer) : nullptr;
+    const auto * policy = buft ? ggml_device_policy(ggml_backend_buft_get_device(buft)) : nullptr;
+    if (policy && policy->prefer_embedding(tok_embd) && arch == LLM_ARCH_LLAMA &&
+        n_embd_inp == n_embd && !hdmd && (!loras || loras->empty()) &&
+        cparams.ctx_type == LLAMA_CONTEXT_TYPE_DEFAULT && !cparams.training && !cparams.embeddings && !cparams.pipeline_parallel) {
+        inp->prune_mixed = policy->prune_mixed;
+        inp->prune_mode = int(inp->prune_mixed());
+    }
+    const bool token_only = (force_tokens || inp->prune_mode == 1) && ubatch.token &&
+                            !ubatch.embd && !ubatch.is_mixed() && !ubatch.embd_state;
+    inp->token_only = token_only;
+    if (inp->prune_mode == 1 && policy->trace()) {
+        LLAMA_LOG_INFO("input graph: token_only=%d mixed=%d external_embd=%d tokens=%u\n",
+                int(token_only), int(ubatch.is_mixed()), int(ubatch.embd != nullptr), ubatch.n_tokens);
+    }
 
     // mixed path (ubatch.is_mixed()): set_rows the token rows into a copy of the embd rows, with its own inputs as select branches must not share tensors
     // TODO: use inp->tokens and inp->embd once ggml_build_forward_select allows it
@@ -3232,15 +3230,12 @@ ggml_tensor * llm_graph_context::build_attn(
             const auto & k_idxs = inp->get_k_idxs();
             const auto & v_idxs = inp->get_v_idxs();
 
-            K200_DIAG_SCOPE(kv_write, "graph.layer", "kv-write");
             ggml_build_forward_expand(gf, mctx_cur->cpy_k(ctx0, k_cur, k_idxs, il));
             ggml_build_forward_expand(gf, mctx_cur->cpy_v(ctx0, v_cur, v_idxs, il));
         }
-        {
-            K200_DIAG_SCOPE(kv_view, "graph.layer", "kv-view");
-            k = mctx_cur->get_k(ctx0, il);
-            v = mctx_cur->get_v(ctx0, il);
-        }
+
+        k = mctx_cur->get_k(ctx0, il);
+        v = mctx_cur->get_v(ctx0, il);
     }
 
     ggml_tensor * kq_mask = inp->get_kq_mask();

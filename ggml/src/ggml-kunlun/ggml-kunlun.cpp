@@ -3,7 +3,8 @@
 #include <functional>
 #include <condition_variable>
 #include <thread>
-#include "../k200-diag.h"
+#include "k200-diag.h"
+#include "../ggml-backend-policy.h"
 #include "config.h"
 #include <stdexcept>
 #include <tuple>
@@ -168,17 +169,102 @@ std::shared_ptr<const kunlun::Q4Plan> weight_plan(const kunlun::WeightConfig & c
     return plan;
 }
 
-const ggml_kunlun_hooks hooks = {
+ggml_backend_device devices[2];
+
+bool ordered_pair(const ggml_backend_dev_t * devs, size_t count) {
+    return count == 2 && devs[0] == &devices[0] && devs[1] == &devices[1];
+}
+
+const char * validate_group(const ggml_backend_dev_t * devs, size_t count) {
+    if (!ordered_pair(devs, count)) {
+        return "use -dev KUNLUN0/KUNLUN1 for Kunlun Tensor Split";
+    }
+    const auto & b = current().backend;
+    if (!b.tp || !b.tp_attention || !b.tp_ffn) {
+        return "Kunlun Tensor Split requires the TP executor, attention and FFN";
+    }
+    if (!b.tp_group || b.tp_quantization != ggml_kunlun::BackendConfig::Quantization::global) {
+        return "Kunlun Tensor Split requires grouped execution and GLOBAL Q4 quantization";
+    }
+    return nullptr;
+}
+
+const char * validate_context(ggml_execution_limits & p) {
+    if (!p.context) p.context = 1024;
+    if (p.context > 1024 || p.sequences != 1 || !p.offload_kv ||
+        p.key != GGML_TYPE_F16 || p.value != GGML_TYPE_F16 || p.embeddings ||
+        (p.microbatch != 1 && p.microbatch != 128 && p.microbatch != 256 && p.microbatch != 512) ||
+        p.batch < p.microbatch) {
+        return "Kunlun Tensor Split requires one sequence, F16 KV on device, context <= 1024 and ubatch 1, 128, 256 or 512";
+    }
+    return nullptr;
+}
+
+void validate_model(const ggml_model_metadata & m) {
+    auto matches = [&](const char * name, ggml_type type, int k, int n) {
+        const auto * t = m.weight(m.loader, name);
+        return t && t->type == type && ggml_is_matrix(t) && t->ne[0] == k && t->ne[1] == n;
+    };
+    if (std::strcmp(m.architecture, "llama") || m.layers != 32 || m.width != 4096 || m.gpu_layers < 33 ||
+        !matches("token_embd.weight", GGML_TYPE_Q4_0, 4096, 32000) ||
+        !matches("output.weight", GGML_TYPE_Q6_K, 4096, 32000)) {
+        throw std::runtime_error("Kunlun Tensor Split or PP W4 requires the fully offloaded Llama 2 7B Q4_0 model with Q6_K output");
+    }
+    if (m.tensor && m.split && m.split[0] != m.split[1]) {
+        throw std::runtime_error("Kunlun Tensor Split requires an even two-PD split");
+    }
+    struct weight_shape { const char * name; int k, n; };
+    static const weight_shape weights[] = {
+        {"attn_q", 4096, 4096}, {"attn_k", 4096, 4096}, {"attn_v", 4096, 4096},
+        {"attn_output", 4096, 4096}, {"ffn_gate", 4096, 11008},
+        {"ffn_up", 4096, 11008}, {"ffn_down", 11008, 4096},
+    };
+    for (int i = 0; i < 32; ++i) {
+        const auto h = m.heads(m.params, i);
+        if (h.heads != 32 || h.kv_heads != 32 || h.key_width != 128 || h.value_width != 128) {
+            throw std::runtime_error("Kunlun Tensor Split or PP W4 requires 32 Q/KV heads of dimension 128");
+        }
+        for (const auto & w : weights) {
+            const auto name = "blk." + std::to_string(i) + "." + w.name + ".weight";
+            if (!matches(name.c_str(), GGML_TYPE_Q4_0, w.k, w.n)) {
+                throw std::runtime_error("Unsupported Kunlun Tensor Split or PP W4 Q4_0 weight: " + name);
+            }
+        }
+    }
+}
+
+void * snapshot_model(const ggml_model_metadata & m, ggml_model_capabilities & caps) {
+    auto config = current();
+    if (!config.error.empty()) throw std::runtime_error(config.error);
+    auto & w = config.weights;
+    if (!w.v7()) w.w8_pp = !(m.single || m.devices == 1);
+    if (w.pp_w4() && (m.devices != 1 || !m.single)) {
+        throw std::runtime_error("Kunlun PP W4 requires single PD, split none");
+    }
+    if (w.pp_w8() && (m.row || m.tensor)) {
+        throw std::runtime_error("Kunlun PP W8 has no supported weights after Row/Tensor split");
+    }
+    if (m.tensor && !w.v7()) {
+        throw std::runtime_error("Kunlun reference Q4 does not support Tensor split");
+    }
+    caps.exclusive_placement = m.tensor || w.pp_w4();
+    if (caps.exclusive_placement) validate_model(m);
+    if (m.tensor) {
+        caps.prefill_multiple = 128;
+        caps.batch_placement = !std::strcmp(m.size_class, "7B") && !std::strcmp(m.file_type, "Q4_0");
+    }
+    return new ggml_kunlun::Config(config);
+}
+
+const ggml_execution_policy hooks = {
     [] { return kunlun::device_config().trace; },
+    [](const ggml_tensor * t) { return t->op == GGML_OP_GET_ROWS; },
+    ordered_pair,
+    validate_group,
+    validate_context,
+    [](const ggml_tensor * t) { return t->type == GGML_TYPE_Q4_0; },
     [] { const char * s = kunlun::execution_option(kunlun::ExecutionOption::prune_inactive_mixed); return !s || !std::strcmp(s, "1"); },
-    [](bool single, ggml_kunlun_policy * policy) -> void * {
-        auto config = current();
-        if (!config.error.empty()) throw std::runtime_error(config.error);
-        auto & w = config.weights;
-        if (!w.v7()) w.w8_pp = !single; // Single PD cannot fit the extra reference copy.
-        *policy = { w.v7(), w.pp_w4(), w.pp_w8() };
-        return new ggml_kunlun::Config(config);
-    },
+    snapshot_model,
     [](void * p) { delete static_cast<ggml_kunlun::Config *>(p); },
     [](const void * p) -> void * { return new ggml_kunlun::ConfigScope(*static_cast<const ggml_kunlun::Config *>(p)); },
     [](void * p) { delete static_cast<ggml_kunlun::ConfigScope *>(p); },
@@ -277,7 +363,6 @@ struct backend_context {
     size_t peer_y_size = 0;
 };
 
-ggml_backend_device devices[2];
 ggml_backend_buffer_type normal_types[2];
 type_context normal_contexts[2];
 ggml_backend_buffer_i buffer_iface;
@@ -1246,7 +1331,6 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
         kunlun::DeviceConfig device;
         device.trace = ggml_kunlun::Config::defaults().trace;
         kunlun::device_config(&device);
-        ggml_kunlun_set_hooks(&hooks);
         if (device.trace) {
             std::atexit(log_native_totals);
             std::atexit(log_common_totals);
@@ -1377,6 +1461,9 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
         reg.iface.get_device_count=[](ggml_backend_reg_t) -> size_t { int n=0; return kunlun::device_count(&n)==0 ? std::min(n,2) : 0; };
         reg.iface.get_device=[](ggml_backend_reg_t, size_t i) { GGML_ASSERT(i<2); return &devices[i]; };
         reg.iface.get_proc_address=[](ggml_backend_reg_t, const char * name) -> void * {
+            if (!std::strcmp(name, "ggml_backend_execution_policy_v1")) {
+                return (void *) +[]() -> const ggml_execution_policy * { return &hooks; };
+            }
             if (!std::strcmp(name,"ggml_backend_split_buffer_type")) return (void *)split_type;
             if (!std::strcmp(name,"ggml_backend_comm_init")) return (void *)tp_comm_init;
             if (!std::strcmp(name,"ggml_backend_comm_free")) return (void *)tp_comm_free;

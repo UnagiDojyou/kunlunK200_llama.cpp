@@ -1,4 +1,3 @@
-#include "ggml-kunlun.h"
 #include "llama.h"
 
 #include "llama-impl.h"
@@ -155,20 +154,12 @@ int64_t llama_time_us(void) {
     return ggml_time_us();
 }
 
-// Limit the Kunlun path to the device order used by its two-PD executor.
 static bool llama_prepare_tensor_devices(llama_model * model, ggml_backend_dev_t * devs, size_t count) {
-    bool kunlun = false;
-    for (size_t i = 0; i < count; ++i) {
-        kunlun |= std::strncmp(ggml_backend_dev_name(devs[i]), "KUNLUN", 6) == 0;
+    if (const auto * error = model->execution.prepare_group(devs, count)) {
+        LLAMA_LOG_ERROR("%s: %s\n", __func__, error);
+        return false;
     }
-    if (kunlun) {
-        if (count != 2 || std::strcmp(ggml_backend_dev_name(devs[0]), "KUNLUN0") ||
-                          std::strcmp(ggml_backend_dev_name(devs[1]), "KUNLUN1")) {
-            LLAMA_LOG_ERROR("%s: use -dev KUNLUN0/KUNLUN1 for Kunlun Tensor Split\n", __func__);
-            return false;
-        }
-    }
-    model->get_split_state_ud = {count, model, kunlun};
+    model->get_split_state_ud = {count, model, model->execution.cooperative};
     return true;
 }
 

@@ -273,8 +273,11 @@ bool tp_split_valid(ggml_backend_meta_split_axis axis) {
 }
 
 void * tp_comm_init(ggml_backend_t * backends,size_t n) {
-    if (!tp_enabled() || n!=2 || backends[0]==backends[1]) return nullptr;
-    for (int d=0;d<2;++d) if (ggml_backend_get_device(backends[d])!=&devices[d]) return nullptr;
+    if (!backends || n != 2 || !backends[0] || !backends[1]) return nullptr;
+    const ggml_backend_dev_t group[] = {
+        ggml_backend_get_device(backends[0]), ggml_backend_get_device(backends[1])
+    };
+    if (validate_group(group, n)) return nullptr;
     auto * g=new TPGroupExecutor{};
     for (int d=0;d<2;++d) {
         g->backends[d]=backends[d];

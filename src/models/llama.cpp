@@ -1,5 +1,4 @@
 #include "models.h"
-#include "../../ggml/src/k200-diag.h"
 
 void llama_model_llama::load_arch_hparams(llama_model_loader & ml) {
     uint32_t n_vocab = 0;
@@ -106,7 +105,7 @@ llama_model_llama::graph<embed>::graph(const llama_model & model, const llm_grap
     ggml_tensor * cur;
     ggml_tensor * inpL;
 
-    inpL = build_inp_embd(model.tok_embd, 1.0f, model.get_split_state_ud.kunlun);
+    inpL = build_inp_embd(model.tok_embd, 1.0f, model.execution.cooperative);
 
     // inp_pos - contains the positions
     ggml_tensor * inp_pos = build_inp_pos();
@@ -122,7 +121,7 @@ llama_model_llama::graph<embed>::graph(const llama_model & model, const llm_grap
 
     const float kq_scale = hparams.f_attention_scale == 0.0f ? 1.0f/sqrtf(float(n_embd_head)) : hparams.f_attention_scale;
 
-    const bool kv_only = model.get_split_state_ud.kunlun && n_outputs == 0;
+    const bool kv_only = model.execution.cooperative && n_outputs == 0;
     ggml_tensor * inp_out_ids = kv_only ? nullptr : build_inp_out_ids();
 
     for (int il = 0; il < n_layer; ++il) {
@@ -138,7 +137,6 @@ llama_model_llama::graph<embed>::graph(const llama_model & model, const llm_grap
 
         // self-attention
         {
-            K200_DIAG_SCOPE(attention, "graph.layer", "attention");
             // rope freq factors for llama3; may return nullptr for llama2 and other models
             ggml_tensor * rope_factors = model.get_rope_factors(cparams, il);
 
@@ -182,7 +180,6 @@ llama_model_llama::graph<embed>::graph(const llama_model & model, const llm_grap
             cur   = ggml_get_rows(ctx0,   cur, inp_out_ids);
             inpSA = ggml_get_rows(ctx0, inpSA, inp_out_ids);
         }
-        K200_DIAG_SCOPE(ffn, "graph.layer", "ffn-and-tail");
         ggml_tensor * ffn_inp = ggml_add(ctx0, cur, inpSA);
         cb(ffn_inp, "ffn_inp", il);
 
@@ -236,18 +233,14 @@ llama_model_llama::graph<embed>::graph(const llama_model & model, const llm_grap
     }
     cur = inpL;
 
-    {
-        K200_DIAG_SCOPE(final_norm, "graph.transition", "final_norm");
-        cur = build_norm(cur,
-                model.output_norm, NULL,
-                LLM_NORM_RMS, -1);
+    cur = build_norm(cur,
+            model.output_norm, NULL,
+            LLM_NORM_RMS, -1);
 
-        cb(cur, "result_norm", -1);
-        res->t_embd = cur;
-    }
+    cb(cur, "result_norm", -1);
+    res->t_embd = cur;
 
     if constexpr (!embed) {
-        K200_DIAG_SCOPE(head, "graph.transition", "head_node");
         // lm_head
         cur = build_lora_mm(model.output, cur, model.output_s);
 

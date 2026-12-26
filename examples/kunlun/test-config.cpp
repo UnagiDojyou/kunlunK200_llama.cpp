@@ -1,3 +1,4 @@
+#include "../../ggml/src/ggml-backend-policy.h"
 #include "../../ggml/src/ggml-kunlun/config.h"
 #include "ggml-alloc.h"
 #include "llama.h"
@@ -131,9 +132,47 @@ static void host_test() {
     std::puts("PASS host: parse, process snapshot, scope, layers, size, NMSE boundaries, storage");
 }
 
+static void group_policy_test(ggml_backend_reg_t reg) {
+    auto * first = ggml_backend_reg_dev_get(reg, 0);
+    auto * second = ggml_backend_reg_dev_get(reg, 1);
+    auto * cpu = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+    const ggml_backend_dev_t pair[] = {first, second};
+    const ggml_backend_dev_t reverse[] = {second, first};
+    const ggml_backend_dev_t mixed[] = {cpu, first};
+    const auto * policy = ggml_device_policy(first);
+    EXPECT(cpu && !ggml_device_policy(cpu));
+    EXPECT(policy && policy == ggml_device_policy(second));
+    EXPECT(!policy->validate_group(pair, 2) && policy->reuse_probes(pair, 2));
+    EXPECT(policy->validate_group(reverse, 2) && !policy->reuse_probes(reverse, 2));
+    EXPECT(policy->validate_group(mixed, 2) && !policy->reuse_probes(mixed, 2));
+    EXPECT(policy->validate_group(pair, 1));
+    using B = ggml_kunlun::BackendConfig;
+    for (auto flag : {&B::tp, &B::tp_attention, &B::tp_ffn, &B::tp_group}) {
+        ggml_kunlun::Config config;
+        config.backend.*flag = false;
+        ggml_kunlun::ConfigScope changed(config);
+        const auto * reason = policy->validate_group(pair, 2);
+        EXPECT(reason && std::strstr(reason, flag == &B::tp_group ? "grouped execution" : "TP executor"));
+    }
+    {
+        ggml_kunlun::Config config;
+        config.backend.tp_quantization = B::Quantization::local;
+        ggml_kunlun::ConfigScope changed(config);
+        const auto * reason = policy->validate_group(pair, 2);
+        EXPECT(reason && std::strstr(reason, "GLOBAL"));
+    }
+    EXPECT(!policy->validate_group(pair, 2));
+    ggml_execution_limits p = {0, 1, 512, 128, GGML_TYPE_F16, GGML_TYPE_F16, true, false};
+    EXPECT(!policy->validate_context(p) && p.context == 1024);
+    p.key = GGML_TYPE_F32;
+    EXPECT(policy->validate_context(p));
+    std::puts("PASS group: ordered pair, mixed/CPU isolation, TP/FFN/attention/group/GLOBAL, context");
+}
+
 static void device_test() {
     auto * reg = ggml_backend_kunlun_reg();
     EXPECT(kunlun::device_config().trace == ggml_kunlun::Config::defaults().trace);
+    group_policy_test(reg);
     auto * device = ggml_backend_reg_dev_get(reg,0);
     using getter = const kunlun::CommonQ4Weight * (*)(const ggml_tensor *);
     auto get = (getter) ggml_backend_reg_get_proc_address(reg,"ggml_backend_kunlun_tp_weight_handle");

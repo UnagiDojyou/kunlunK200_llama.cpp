@@ -146,9 +146,10 @@ public:
     ggml_tensor * mixed_embd   = nullptr; // F32 [n_embd, n_batch], mixed path: embd rows, token rows are overwritten
     ggml_tensor * scale_rows   = nullptr; // F32 [1, n_batch], per-row scale: scale_tok for token rows, 1 for embd rows
 
-    // -1: outside the Kunlun specialization; otherwise captures the requested topology policy.
-    int kunlun_prune_mode = -1;
-    bool kunlun_token_only = false;
+    // -1: no input specialization; otherwise captures the requested topology policy.
+    bool (*prune_mixed)() = nullptr;
+    int prune_mode = -1;
+    bool token_only = false;
     float scale_tok = 1.0f;
 
     const int64_t n_embd = 0;
@@ -1231,7 +1232,7 @@ struct llm_graph_context {
     //
 
     // tok_scale: applied to token rows only
-    ggml_tensor * build_inp_embd(ggml_tensor * tok_embd, float tok_scale = 1.0f, bool kunlun_tensor = false) const;
+    ggml_tensor * build_inp_embd(ggml_tensor * tok_embd, float tok_scale = 1.0f, bool force_tokens = false) const;
     ggml_tensor * build_inp_pos() const;
     ggml_tensor * build_inp_attn_scale() const;
     ggml_tensor * build_inp_out_ids() const;
