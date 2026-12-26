@@ -37,8 +37,8 @@ static std::vector<float> get(ggml_tensor * t) {
 static std::map<std::string,uint64_t> counters() {
     std::ifstream f("/proc/xpu/dev0/p2p_stats");REQUIRE(f.good());
     std::map<std::string,uint64_t> out;std::string line;
-    while(std::getline(f,line)){auto p=line.find('=');if(p!=std::string::npos) {auto key=line.substr(0,p);if(key=="sse_calls" || key=="host_calls" || key=="host_bytes" || key=="fallback_3_calls" || key=="fallback_3_bytes")out[key]=std::stoull(line.substr(p+1));}}
-    REQUIRE(out.count("sse_calls") && out.count("host_calls"));return out;
+    while(std::getline(f,line)){auto p=line.find('=');if(p!=std::string::npos) {auto key=line.substr(0,p);if(key=="sse_calls" || key=="sse_bytes" || key=="host_calls" || key=="host_bytes" || key=="fallback_3_calls" || key=="fallback_3_bytes")out[key]=std::stoull(line.substr(p+1));}}
+    REQUIRE(out.count("sse_calls") && out.count("sse_bytes") && out.count("host_calls"));return out;
 }
 static void placement(ggml_backend_t meta) {
     auto * c=context();
@@ -151,7 +151,29 @@ static void graph_case(ggml_backend_t meta,int rows, bool check_tp) {
     REQUIRE(ggml_backend_meta_tensor_split_state(partial,false,&state));REQUIRE(state.axis==GGML_BACKEND_SPLIT_AXIS_PARTIAL);
     REQUIRE(ggml_backend_meta_tensor_split_state(partial,true,&state));REQUIRE(state.axis==GGML_BACKEND_SPLIT_AXIS_MIRRORED);
     REQUIRE(ggml_backend_supports_op(meta,partial));
-    for(int rep=0;rep<3;++rep){auto before=kunlun::statistics();auto start=std::chrono::steady_clock::now();REQUIRE(ggml_backend_graph_compute(meta,graph)==GGML_STATUS_SUCCESS);double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();std::printf("TIME graph M%d rep%d %.6f ms\n",rows,rep,ms);REQUIRE(kunlun::statistics().peer_copies-before.peer_copies==2);equal(get(y),ref);for(int d=0;d<2;++d)equal(get(ggml_backend_meta_tensor_child(y,d)),ref);}
+    for (int rep=0;rep<3;++rep) {
+        auto before=kunlun::statistics();
+        // The grouped PP path issues direct XRE copies outside the library counters.
+        // reduction() above has already warmed both peer directions in TP mode.
+        auto driver=check_tp ? counters() : std::map<std::string,uint64_t>{};
+        auto start=std::chrono::steady_clock::now();
+        REQUIRE(ggml_backend_graph_compute(meta,graph)==GGML_STATUS_SUCCESS);
+        double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+        std::printf("TIME graph M%d rep%d %.6f ms\n",rows,rep,ms);
+        const size_t expected=2*ggml_nbytes(partial);
+        if (check_tp) {
+            auto after=counters();
+            REQUIRE(after["sse_calls"]-driver["sse_calls"]==2);
+            REQUIRE(after["sse_bytes"]-driver["sse_bytes"]==expected);
+            REQUIRE(after["host_calls"]==driver["host_calls"]);
+        } else {
+            auto after=kunlun::statistics();
+            REQUIRE(after.peer_copies-before.peer_copies==2);
+            REQUIRE(after.peer_bytes-before.peer_bytes==expected);
+        }
+        equal(get(y),ref);
+        for (int d=0;d<2;++d) equal(get(ggml_backend_meta_tensor_child(y,d)),ref);
+    }
     if(rows==1) {
         auto reg=ggml_backend_kunlun_reg();
         auto hook=(ggml_backend_meta_compute_group_t)ggml_backend_reg_get_proc_address(reg,"ggml_backend_meta_compute_group");
