@@ -1,5 +1,5 @@
 bool large_pp_enabled() {
-    const char *mode=kunlun::execution_option("KUNLUN_LARGE_PP");return !mode || std::strcmp(mode,"0")!=0;
+    const char *mode=kunlun::execution_option(kunlun::ExecutionOption::large_pp);return !mode || std::strcmp(mode,"0")!=0;
 }
 // Follow the Q/K projection of this model, including reshape/view chains.
 static bool projection_neox(const ggml_tensor * node, int id) {
@@ -112,7 +112,7 @@ void attention_compute(backend_context *ctx,ggml_tensor *t) {
         ok=kunlun::attention_contiguous(ctx->attention,ctx->id,t->data,ggml_nbytes(t),a->data,ggml_nbytes(a),p);
     }
     if(!ok)GGML_ABORT("KUNLUN Attention %s %s pointer/layout contract failed on PD%d",t->name,ggml_op_name(t->op),ctx->id);
-    const char *phase=std::getenv("K200_PROFILE_PHASE");
+    const char *phase=kunlun::execution_option(kunlun::ExecutionOption::profile_phase);
     std::string op=t->op==GGML_OP_MUL_MAT?(std::strstr(t->name,"kqv")?"KQV":"KQ"):ggml_op_name(t->op);
     ++ctx->attention_phases[std::string(phase?phase:"other")+"|"+op];
     std::string shape=op+"|"+std::to_string(t->ne[0])+"x"+std::to_string(t->ne[1])+"x"+std::to_string(t->ne[2]);

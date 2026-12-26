@@ -31,38 +31,45 @@
 namespace ggml_kunlun {
 BackendConfig BackendConfig::parse(ggml_kunlun_reader read) {
     BackendConfig c;
-    auto on = [read](const char * name, const char * alt = nullptr) {
-        const char * v = read(name);
-        return !v || !std::strcmp(v,"1") || (alt && !std::strcmp(v,alt));
-    };
-    auto unless_zero = [read](const char * name) {
-        const char * v = read(name);
-        return !v || std::strcmp(v,"0");
-    };
-    c.attention = on("GGML_KUNLUN_ATTENTION", "tg");
+    auto on = [](const char * v) { return !v || !std::strcmp(v, "1"); };
     const char * attention = read("GGML_KUNLUN_ATTENTION");
-    c.attention_tg = attention && !std::strcmp(attention,"tg");
-    c.flash = on("GGML_KUNLUN_FLASH");
-    c.rope = on("GGML_KUNLUN_ROPE");
-    c.swiglu = on("GGML_KUNLUN_SWIGLU", "pp");
+    c.attention_tg = attention && !std::strcmp(attention, "tg");
+    c.attention = on(attention) || c.attention_tg;
+    c.flash = on(read("GGML_KUNLUN_FLASH"));
+    c.rope = on(read("GGML_KUNLUN_ROPE"));
     const char * glu = read("GGML_KUNLUN_SWIGLU");
+    c.swiglu = on(glu) || (glu && !std::strcmp(glu, "pp"));
     c.swiglu_pp = glu && !std::strcmp(glu,"pp");
-    c.row_pipeline = on("GGML_KUNLUN_ROW_PIPELINE");
-    c.row_chunks = on("GGML_KUNLUN_ROW_CHUNKS");
-    c.row_overlap = on("GGML_KUNLUN_ROW_OVERLAP");
-    c.tp = on("GGML_KUNLUN_TENSOR_PARALLEL");
-    c.tp_ffn = on("GGML_KUNLUN_TP_FFN");
-    c.tp_attention = on("GGML_KUNLUN_TP_ATTENTION");
-    c.tp_group = unless_zero("GGML_KUNLUN_TP_GROUP");
-    c.fast_m1 = unless_zero("KUNLUN_M1_FAST");
-    c.fast_pp = unless_zero("KUNLUN_PP_FAST");
     return c;
+}
+
+Config Config::parse(ggml_kunlun_reader read) {
+    Config c;
+    c.backend = BackendConfig::parse(read);
+    const char * profile = read("GGML_KUNLUN_WEIGHT_PROFILE");
+    using P = kunlun::WeightProfile;
+    if (!profile || !std::strcmp(profile, "v7")) c.weights.profile = P::v7;
+    else if (!std::strcmp(profile, "ref")) c.weights.profile = P::ref;
+    else if (!std::strcmp(profile, "w8")) c.weights.profile = P::w8;
+    else if (!std::strcmp(profile, "gu")) c.weights.profile = P::gu;
+    else if (!std::strcmp(profile, "gud")) c.weights.profile = P::gud;
+    else c.error = "Kunlun invalid weight profile (expected v7, ref, w8, gu or gud)";
+    const char * trace = read("GGML_KUNLUN_TRACE");
+    if (trace) {
+        if (trace[0] >= '0' && trace[0] <= '2' && !trace[1]) c.trace = trace[0] - '0';
+        else c.error = "Kunlun invalid trace level (expected 0, 1 or 2)";
+    }
+    return c;
+}
+
+const Config & Config::defaults() {
+    static const Config defaults = parse([](const char * key) -> const char * { return std::getenv(key); });
+    return defaults;
 }
 
 static thread_local const Config * active = nullptr;
 static const Config & current() {
-    static const Config defaults;
-    return active ? *active : defaults;
+    return active ? *active : Config::defaults();
 }
 ConfigScope::ConfigScope(const Config & config) : frozen(config), weights(frozen.weights), previous(active) { active = &frozen; }
 ConfigScope::~ConfigScope() { active = previous; }
@@ -70,19 +77,8 @@ ConfigScope::~ConfigScope() { active = previous; }
 
 namespace {
 using ggml_kunlun::current;
-const char * option(const char * name) {
-    const auto & c = current().backend;
-    if (!std::strcmp(name,"GGML_KUNLUN_TENSOR_PARALLEL")) return c.tp ? "1" : "0";
-    if (!std::strcmp(name,"GGML_KUNLUN_TP_GROUP")) return c.tp_group ? "1" : "0";
-    if (!std::strcmp(name,"GGML_KUNLUN_TP_FFN")) return c.tp_ffn ? "1" : "0";
-    if (!std::strcmp(name,"GGML_KUNLUN_TP_ATTENTION")) return c.tp_attention ? "1" : "0";
-    if (!std::strcmp(name,"GGML_KUNLUN_DIAGNOSTICS")) return kunlun::device_config().trace ? "1" : nullptr;
-    return kunlun::execution_option(name);
-}
-
-
 // Keep explicit overrides, including 0, and apply the production default when unset.
-static const char * kunlun_default_on(const char * name) {
+static const char * kunlun_default_on(kunlun::ExecutionOption name) {
     const char * setting = kunlun::execution_option(name);
     return setting ? setting : "1";
 }
@@ -96,10 +92,7 @@ std::map<std::string,std::array<size_t,8>> common_phase[2];
 #ifdef K200_DIAGNOSTIC_HOOKS
 std::map<std::string,std::array<size_t,3>> common_mac_phase[2];
 #endif
-bool common_enabled() {
-    const char * s=kunlun::execution_option("GGML_KUNLUN_COMMON_Q4");
-    return !s || std::strcmp(s,"1")==0;
-}
+constexpr bool common_enabled() { return true; }
 void log_common_totals() {
     std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
     if (!common_enabled() && !common_regions[0] && !common_regions[1]) return;
@@ -123,8 +116,6 @@ void log_common_totals() {
 std::atomic<size_t> native_uploads[2], native_upload_bytes[2], native_upload_ns[2];
 std::atomic<size_t> native_sd_total[2], native_cl_total[2], native_cdnn_total[2], native_direct_total[2];
 void log_native_totals() {
-    const char * setting=kunlun::execution_option("GGML_KUNLUN_NATIVE_Q4");
-    if (!common_enabled() && !kunlun::device_config().trace && !(setting && std::strcmp(setting,"1")==0) && !(native_sd_total[0]+native_sd_total[1]+native_cl_total[0]+native_cl_total[1])) return;
     for (int id=0;id<2;++id) std::fprintf(stderr,
         "KUNLUN native totals PD%d: native_sd=%zu native_cl=%zu cdnn=%zu direct_q4=%zu native_uploads=%zu native_upload_bytes=%zu native_setup_ms=%.3f\n",
         id,native_sd_total[id].load(),native_cl_total[id].load(),native_cdnn_total[id].load(),native_direct_total[id].load(),
@@ -169,10 +160,10 @@ struct model_load;
 thread_local model_load * loading = nullptr;
 struct model_load {
     model_load * previous = loading;
-    ggml_kunlun::ConfigScope scope{current()};
+    ggml_kunlun::ConfigScope scope;
     std::map<std::tuple<int,int,std::string>,std::shared_ptr<const kunlun::Q4Plan>> plans;
     std::vector<std::weak_ptr<tensor_parts>> tensors;
-    model_load() { loading = this; }
+    explicit model_load(const ggml_kunlun::Config & cfg) : scope(cfg) { loading = this; }
     ~model_load() { loading = previous; }
 };
 
@@ -184,29 +175,45 @@ std::shared_ptr<const kunlun::Q4Plan> weight_plan(const kunlun::WeightConfig & c
 }
 
 const ggml_kunlun_hooks hooks = {
-    option,
-    [](ggml_kunlun_policy * policy) -> void * {
-        const auto & w = current().weights;
-        *policy = { common_enabled(), w.v7, w.pp_w4, w.pp_w8 };
-        return new model_load;
+    [] { return kunlun::device_config().trace; },
+    [] { const char * s = kunlun::execution_option(kunlun::ExecutionOption::prune_inactive_mixed); return !s || !std::strcmp(s, "1"); },
+    [](bool single, ggml_kunlun_policy * policy) -> void * {
+        auto config = current();
+        if (!config.error.empty()) throw std::runtime_error(config.error);
+        auto & w = config.weights;
+        if (!w.v7()) w.w8_pp = !single; // Single PD cannot fit the extra reference copy.
+        *policy = { w.v7(), w.pp_w4(), w.pp_w8() };
+        return new ggml_kunlun::Config(config);
     },
+    [](void * p) { delete static_cast<ggml_kunlun::Config *>(p); },
+    [](const void * p) -> void * { return new ggml_kunlun::ConfigScope(*static_cast<const ggml_kunlun::Config *>(p)); },
+    [](void * p) { delete static_cast<ggml_kunlun::ConfigScope *>(p); },
+    [](const void * p) -> void * { return new model_load(*static_cast<const ggml_kunlun::Config *>(p)); },
     [](void * ptr) {
         auto & tensors = static_cast<model_load *>(ptr)->tensors;
         const auto & w = current().weights;
-        size_t targets[2] = {};
+        size_t targets[2] = {}, ordinary[2] = {}, w4_count = 0;
         for (auto & weak : tensors) {
             if (auto p = weak.lock()) {
                 p->reserve();
-                if (w.pp_w8 && !w.pp_w4) {
-                    for (int d = 0; d < 2; ++d) {
-                        if (p->plan[d] && p->plan[d]->requested() == kunlun::Q4Layout::pp8) ++targets[d];
+                for (int d = 0; d < 2; ++d) {
+                    if (!p->plan[d]) continue;
+                    switch (p->plan[d]->requested()) {
+                        case kunlun::Q4Layout::pp8: ++targets[d]; break;
+                        case kunlun::Q4Layout::pp4: ++w4_count; break;
+                        default: ++ordinary[d]; break;
                     }
                 }
             }
         }
-        if (w.pp_w8 && !w.pp_w4) {
+        if (w.pp_w4() && w4_count != (w.profile == kunlun::WeightProfile::gu ? 54u : 81u))
+            throw std::runtime_error("Kunlun missing PP W4 projection after placement");
+        if (kunlun::device_config().trace)
+            std::fprintf(stderr,"KUNLUN Q4 plan W4=%zu W8=%zu/%zu other=%zu/%zu\n",
+                w4_count, targets[0], targets[1], ordinary[0], ordinary[1]);
+        if (w.pp_w8()) {
             if (!targets[0] && !targets[1]) throw std::runtime_error("Kunlun PP W8 has no supported weights");
-            std::fprintf(stderr, "KUNLUN PP W8 targets PD0=%zu PD1=%zu\n", targets[0], targets[1]);
+            if (kunlun::device_config().trace) std::fprintf(stderr, "KUNLUN PP W8 targets PD0=%zu PD1=%zu\n", targets[0], targets[1]);
         }
         tensors.clear();
     },
@@ -236,9 +243,10 @@ struct ActivationShare {
 struct backend_context {
     const ggml_kunlun::Config config = current();
     ggml_kunlun_tp_profile tp_profile{};
+    size_t w8_pp = 0, w8_m1 = 0, w8_prefill = 0;
     ActivationShare activation;
     size_t pair_calls=0,pair_candidates=0,pair_fallbacks=0;
-    bool pair_diagnostics=kunlun::execution_option("GGML_KUNLUN_Q4_GATE_UP_PAIR_STATS") && !std::strcmp(kunlun::execution_option("GGML_KUNLUN_Q4_GATE_UP_PAIR_STATS"),"1");
+    bool pair_diagnostics=(kunlun::device_config().trace >= 2);
     unsigned pair_modes_seen=0;
     size_t pair_skips[6]={},pair_reasons[9]={};
     uint64_t pair_generation=0,row_generation=0;
@@ -286,23 +294,11 @@ buffer_context * buffer_of(const ggml_tensor * t) {
     auto * buf = t->view_src ? t->view_src->buffer : t->buffer;
     return buf && is_ours(buf->buft) ? (buffer_context *)buf->context : nullptr;
 }
-bool q6_enabled(){const char*s=kunlun::execution_option("KUNLUN_Q6_K_SDNN");return !s||!std::strcmp(s,"1");}
+bool q6_enabled(){const char*s=kunlun::execution_option(kunlun::ExecutionOption::q6_k_sdnn);return !s||!std::strcmp(s,"1");}
 bool use_q6(const ggml_tensor*t){return q6_enabled()&&t->type==GGML_TYPE_Q6_K&&!t->view_src&&ggml_is_matrix(t)&&ggml_is_contiguous(t)&&(t->ne[0]==2048||t->ne[0]==4096)&&t->ne[1]==32000;}
 bool use_common(const ggml_tensor * t) {
     return common_enabled() && t->type==GGML_TYPE_Q4_0 && ggml_is_matrix(t) && ggml_is_contiguous(t) && !t->view_src &&
         t->ne[0]%32==0 && t->ne[0]<=INT_MAX && t->ne[1]<=INT_MAX && kunlun::common_q4_supported(t->ne[0],t->ne[1]);
-}
-bool use_native(const ggml_tensor * t) {
-    const char * setting=kunlun::execution_option("GGML_KUNLUN_NATIVE_Q4");
-    return !use_common(t) && setting && std::strcmp(setting,"1") == 0 && t->type == GGML_TYPE_Q4_0 &&
-        ggml_is_matrix(t) && ggml_is_contiguous(t) && !t->view_src &&
-        t->ne[0] <= INT_MAX && t->ne[1] <= INT_MAX &&
-        kunlun::native_q4_layout_supported(t->ne[0],t->ne[1]);
-}
-bool use_i8(const ggml_tensor * t) {
-    const char * setting = kunlun::execution_option("GGML_KUNLUN_REQUANT_I8");
-    return !use_common(t) && !use_native(t) && setting && std::strcmp(setting,"0") != 0 && t->type == GGML_TYPE_Q4_0 && ggml_is_matrix(t) && !t->view_src &&
-        t->ne[0] > 0 && t->ne[0] <= 16384 && t->ne[0]%32 == 0 && t->ne[1] > 0 && t->ne[1] <= INT_MAX/t->ne[0];
 }
 size_t packed_size(int k, int n) { return kunlun::packed_i8_size(k,n); }
 float * scales(tensor_parts * p, int id) { return kunlun::packed_i8_scales(p->ptr[id],p->k,p->rows[id]); }
@@ -313,7 +309,7 @@ void repack(tensor_parts * p, size_t first, size_t last) {
     for (int id=0;id<2;++id) {
         size_t lo=std::max(first,start), hi=std::min(last,start+p->rows[id]);
         if (p->q6) {
-            if(hi>lo){auto&w=*p->q6_weight[id];w.upload(p->original.data()+start*row_bytes,p->bytes[id]);auto st=w.statistics();std::fprintf(stderr,"KUNLUN Q6 SDNN upload PD%d: K=%d N=%d payload=%zu pack_ms=%.3f upload_ms=%.3f uploads=%zu\n",id,p->k,p->rows[id],p->physical[id],st.pack_ms,st.upload_ms,st.uploads);}
+            if(hi>lo){auto&w=*p->q6_weight[id];w.upload(p->original.data()+start*row_bytes,p->bytes[id]);auto st=w.statistics();if (kunlun::device_config().trace) std::fprintf(stderr,"KUNLUN Q6 SDNN upload PD%d: K=%d N=%d payload=%zu pack_ms=%.3f upload_ms=%.3f uploads=%zu\n",id,p->k,p->rows[id],p->physical[id],st.pack_ms,st.upload_ms,st.uploads);}
             start+=p->rows[id];continue;
         }
         if (p->common) {
@@ -536,8 +532,7 @@ bool row_chunks_enabled() { return current().backend.row_chunks; }
 bool row_overlap_enabled() { return current().backend.row_overlap; }
 void row_complete(backend_context * c,bool leave_main=false) {
     if(row_pipeline_enabled())for(int id:{c->id,1-c->id})kunlun::common_q4_finish_submit(c->common[id]);
-    const char * copy_mode=kunlun::execution_option("GGML_KUNLUN_ROW_COPY");
-    if(leave_main && row_pipeline_enabled() && row_overlap_enabled() && (!copy_mode || std::strcmp(copy_mode,"legacy"))) {
+    if(leave_main && row_pipeline_enabled() && row_overlap_enabled()) {
         kunlun::common_q4_crop_submit(c->common[c->id]);
         kunlun::common_q4_complete(c->common[1-c->id]);
     } else for(int id:{c->id,1-c->id})kunlun::common_q4_complete(c->common[id]);
@@ -550,11 +545,14 @@ void launch_mv(backend_context * ctx, int id, void * y, const void * w, const vo
     if(packed&&packed->q6){
         GGML_ASSERT(type==4&&packed->q6_weight[id]&&packed->q6_weight[id]->data()==w);
         kunlun::q6_k_matmul(ctx->q6[id],id,y,*packed->q6_weight[id],x,batch);
-        if(!ctx->q6_calls[id]++)std::fprintf(stderr,"KUNLUN Q6 SDNN dispatch PD%d: K=%d N=%d M=%d W8/K16 A8/chunk256 CPU-readback=0\n",id,k,n,batch);
+        if (!ctx->q6_calls[id]++ && kunlun::device_config().trace) std::fprintf(stderr,"KUNLUN Q6 SDNN dispatch PD%d: K=%d N=%d M=%d W8/K16 A8/chunk256 CPU-readback=0\n",id,k,n,batch);
         return;
     }
     if (packed && packed->common) {
         GGML_ASSERT(packed->common_weight[id] && packed->common_weight[id]->data()==w);
+        if (ctx->config.trace && packed->common_weight[id]->effective() == kunlun::Q4Layout::pp8) {
+            ++(batch == 1 ? ctx->w8_m1 : ctx->w8_pp);
+        }
         auto info=packed->common_weight[id]->info();
         GGML_ASSERT(type==2 && info.k==k && info.n==n && info.device==id);
         auto & workspace=ctx->common[id];auto before=workspace.statistics();
@@ -564,7 +562,7 @@ void launch_mv(backend_context * ctx, int id, void * y, const void * w, const vo
         if (!activation_matmul(ctx,id,y,*packed->common_weight[id],x,k,batch))
             kunlun::common_q4_matmul(workspace,id,y,*packed->common_weight[id],x,batch);
         auto after=workspace.statistics();
-        const char * phase=std::getenv("K200_PROFILE_PHASE");
+        const char * phase=kunlun::execution_option(kunlun::ExecutionOption::profile_phase);
         auto & phase_counts=common_phase[id][phase?phase:"other"];
         for(int i=0;i<8;++i) { size_t count=after.paths[i]-before.paths[i];common_paths[id][i]+=count;phase_counts[i]+=count; }
 #ifdef K200_DIAGNOSTIC_HOOKS
@@ -573,7 +571,7 @@ void launch_mv(backend_context * ctx, int id, void * y, const void * w, const vo
         mac_phase[1]+=mac_after.stream_sd_calls-mac_before.stream_sd_calls;
         mac_phase[2]+=mac_after.shape_fallbacks-mac_before.shape_fallbacks;
 #endif
-        if (!common_m[id][batch]++) std::fprintf(stderr,"KUNLUN common dispatch PD%d: ABI=1 K=%d N=%d M=%d weight=%p GEMV=%zu GEMM=%zu exact_cl=%zu\n",
+        if (!common_m[id][batch]++ && kunlun::device_config().trace) std::fprintf(stderr,"KUNLUN common dispatch PD%d: ABI=1 K=%d N=%d M=%d weight=%p GEMV=%zu GEMM=%zu exact_cl=%zu\n",
             id,k,n,batch,w,after.paths[0]-before.paths[0],after.chunks-before.chunks-(after.paths[0]-before.paths[0])-(after.paths[7]-before.paths[7]),after.paths[7]-before.paths[7]);
         return;
     }
@@ -596,7 +594,7 @@ void launch_mv(backend_context * ctx, int id, void * y, const void * w, const vo
     else if (type == 2) { ++ctx->q4_mm[id]; ++native_direct_total[id]; }
     kunlun::matmul(fn,id,y,w,x,k,n,batch,(kunlun::WeightType)(i8 ? 3 : type),
         i8 ? scales(packed,id) : nullptr,i8 ? maxima(packed,id) : nullptr,
-        kunlun::execution_option("GGML_KUNLUN_BASELINE") ? 1 : 16);
+        16);
 }
 int kernel_type(enum ggml_type t) { return t == GGML_TYPE_Q6_K ? 4 : t == GGML_TYPE_Q4_0 ? 2 : t == GGML_TYPE_F16 ? 1 : 0; }
 
@@ -638,9 +636,8 @@ void matmul(backend_context * ctx, ggml_tensor * dst) {
     } else peer(other,ctx->split_x,main,x->data,xs);
     act.peer_generation=act.use && parts->common ? act.generation : 0;
     act.peer_pointer=ctx->split_x;act.peer_extent=xs;
-    const char * parallel_mode=kunlun_default_on("GGML_KUNLUN_ROW_PARALLEL");
     bool submitted[2]={};
-    bool chunks=parallel_mode && !std::strcmp(parallel_mode,"1") && row_chunks_enabled() && parts->common && local_rows &&
+    bool chunks=row_chunks_enabled() && parts->common && local_rows &&
         (batch==256 || batch==512) && k%256==0;
     if(chunks) {
         auto before0=ctx->common[0].statistics(),before1=ctx->common[1].statistics();
@@ -666,13 +663,13 @@ void matmul(backend_context * ctx, ggml_tensor * dst) {
             ++ctx->row_chunk_waves;
         }
         for(int id:{main,other}) {
-            auto before=id?before1:before0,after=ctx->common[id].statistics();const char * phase=std::getenv("K200_PROFILE_PHASE");
+            auto before=id?before1:before0,after=ctx->common[id].statistics();const char * phase=kunlun::execution_option(kunlun::ExecutionOption::profile_phase);
             auto & counts=common_phase[id][phase?phase:"other"];
             for(int i=0;i<8;++i){size_t count=after.paths[i]-before.paths[i];common_paths[id][i]+=count;counts[i]+=count;}
             common_m[id][128]+=batch/128;
         }
         submitted[main]=submitted[other]=true;
-    } else if(parallel_mode && !std::strcmp(parallel_mode,"1") && parts->common && local_rows &&
+    } else if(parts->common && local_rows &&
        (batch==1 || batch==8 || batch==32 || batch==64 || batch==128)) {
         kunlun::CommonQ4ActivationLease temporary[2];
         auto generation=act.use ? act.generation : ++ctx->row_generation;
@@ -692,7 +689,7 @@ void matmul(backend_context * ctx, ggml_tensor * dst) {
 #endif
             submitted[id]=kunlun::common_q4_submit_shared(ctx->common[id],id,id==main?local_output:ctx->split_y,*parts->common_weight[id],lease,generation);
             if(submitted[id]) {
-                auto after=ctx->common[id].statistics();const char * phase=std::getenv("K200_PROFILE_PHASE");
+                auto after=ctx->common[id].statistics();const char * phase=kunlun::execution_option(kunlun::ExecutionOption::profile_phase);
                 auto & counts=common_phase[id][phase?phase:"other"];
                 for(int i=0;i<8;++i){size_t count=after.paths[i]-before.paths[i];common_paths[id][i]+=count;counts[i]+=count;}
                 ++common_m[id][batch];
@@ -709,14 +706,11 @@ void matmul(backend_context * ctx, ggml_tensor * dst) {
     }
     if (local_rows && !submitted[main]) launch_mv(ctx,main,local_output,parts->ptr[main],x->data,k,local_rows,batch,kernel_type(w->type),parts);
     if (!submitted[other]) launch_mv(ctx,other,ctx->split_y,parts->ptr[other],ctx->split_x,k,remote_rows,batch,kernel_type(w->type),parts);
-    const char * transfer_mode=kunlun_default_on("GGML_KUNLUN_ROW_TRANSFER");
     const bool completed=parts->common;
-    const bool fast_transfer=completed && transfer_mode && !std::strcmp(transfer_mode,"1");
+    const bool fast_transfer=completed;
     if(!fast_transfer) { select(other); check(kunlun::wait()); select(main); check(kunlun::wait()); }
     auto copy_peer=fast_transfer ? kunlun::peer_completed : kunlun::peer;
-    const char * copy_mode=kunlun::execution_option("GGML_KUNLUN_ROW_COPY");
-    bool legacy=copy_mode && std::strcmp(copy_mode,"legacy") == 0;
-    if (batch > 1 && !legacy) {
+    if (batch > 1) {
         if (local_rows) kunlun::copy_rows(ctx->gather,main,dst->data,local_output,local_rows,batch,n,local_offset);
         if (!local_rows) copy_peer(main,dst->data,other,ctx->split_y,ys);
         else {
@@ -788,7 +782,7 @@ bool row_gate_pair(backend_context * c,ggml_tensor * a,ggml_tensor * b,ggml_tens
         kunlun::kv_max_invalidate(main,a->data,ggml_nbytes(a));kunlun::kv_max_invalidate(main,b->data,ggml_nbytes(b));
         kunlun::row_pair_join(c->gather,main,a->data,b->data,c->row_pair_output[main],c->peer_y,pa->rows[main],pa->rows[other],padded[main],padded[other],main);
     }
-    for(int id:{main,other}){common_paths[id][0]+=2;common_m[id][1]+=2;const char *phase=std::getenv("K200_PROFILE_PHASE");common_phase[id][phase?phase:"other"][0]+=2;}
+    for(int id:{main,other}){common_paths[id][0]+=2;common_m[id][1]+=2;const char *phase=kunlun::execution_option(kunlun::ExecutionOption::profile_phase);common_phase[id][phase?phase:"other"][0]+=2;}
     if(act.enabled){activation_end(c,a);activation_end(c,b);}act.use=false;
     ++c->row_pair_calls;split_matmuls+=2;return true;
 }
@@ -843,8 +837,8 @@ void swiglu(backend_context *ctx,ggml_tensor *dst) {
     if(!kunlun::swiglu(ctx->glu,ctx->id,dst->data,ggml_nbytes(dst),gate,ggml_nbytes(a)-go,up,ggml_nbytes(b?b:a)-uo,p))
         GGML_ABORT("KUNLUN SwiGLU %s pointer/layout contract failed on PD%d",dst->name,ctx->id);
     ++ctx->glu_calls;ctx->glu_elements+=ggml_nelements(dst);
-    const char *phase=std::getenv("K200_PROFILE_PHASE");++ctx->glu_phases[phase?phase:"other"];
-    if(!ctx->glu_rows[p.rows]++)std::fprintf(stderr,"KUNLUN SwiGLU PD%d: width=%d rows=%d type=%s packed=%d device_resident=1\n",ctx->id,p.width,p.rows,ggml_type_name(dst->type),!b);
+    const char *phase=kunlun::execution_option(kunlun::ExecutionOption::profile_phase);++ctx->glu_phases[phase?phase:"other"];
+    if (!ctx->glu_rows[p.rows]++ && kunlun::device_config().trace) std::fprintf(stderr,"KUNLUN SwiGLU PD%d: width=%d rows=%d type=%s packed=%d device_resident=1\n",ctx->id,p.width,p.rows,ggml_type_name(dst->type),!b);
 }
 
 void elementwise(backend_context * ctx, ggml_tensor * dst) {
@@ -937,12 +931,11 @@ bool contiguous_cache_rows(const ggml_tensor * dst, const ggml_tensor * src, con
 
 void set_rows(backend_context * ctx, ggml_tensor * dst) {
     const auto * src=dst->src[0]; const auto * idx=dst->src[1];
-    const char * mode=kunlun::execution_option("GGML_KUNLUN_SET_ROWS");
     bool supported=set_rows_layout_supported(dst,src,idx);
     uintptr_t d=(uintptr_t)dst->data, a=(uintptr_t)src->data, b=(uintptr_t)idx->data;
     bool alias=(d < a+ggml_nbytes(src) && a < d+ggml_nbytes(dst)) || (d < b+ggml_nbytes(idx) && b < d+ggml_nbytes(dst));
     supported=supported && !alias;
-    if (!supported || (mode && std::strcmp(mode,"legacy") == 0)) { set_rows_legacy(dst); return; }
+    if (!supported) { set_rows_legacy(dst); return; }
     std::vector<char> indices(ggml_nbytes(idx));
     ggml_backend_tensor_get(idx,indices.data(),0,indices.size());
     kunlun::SetRowsLayout p{};
@@ -974,7 +967,7 @@ void set_rows(backend_context * ctx, ggml_tensor * dst) {
 }
 
 bool get_rows_f32_enabled() {
-    const char *mode=kunlun::execution_option("GGML_KUNLUN_GET_ROWS_F32");
+    const char *mode=kunlun::execution_option(kunlun::ExecutionOption::get_rows_f32);
     return !mode || !std::strcmp(mode,"1");
 }
 bool get_rows_f32_supported(const ggml_tensor *t) {
@@ -997,11 +990,11 @@ void get_rows_f32_compute(backend_context *ctx,ggml_tensor *t) {
         GGML_ABORT("F32 GET_ROWS %s: invalid indices or pointer contract on PD%d",t->name,ctx->id);
     ++ctx->row_select_calls;ctx->row_select_bytes+=ggml_nbytes(t);
     std::string shape=std::to_string(x->ne[0])+"x"+std::to_string(x->ne[1])+"->"+std::to_string(ids->ne[0]);
-    if(!ctx->row_select_shapes[shape]++)std::fprintf(stderr,"KUNLUN F32 GET_ROWS PD%d: %s input=%s indices=%s output=%s CPU-readback=0\n",ctx->id,shape.c_str(),x->name,ids->name,t->name);
+    if (!ctx->row_select_shapes[shape]++ && kunlun::device_config().trace) std::fprintf(stderr,"KUNLUN F32 GET_ROWS PD%d: %s input=%s indices=%s output=%s CPU-readback=0\n",ctx->id,shape.c_str(),x->name,ids->name,t->name);
 }
 
 bool get_rows_enabled() {
-    const char *mode=kunlun::execution_option("GGML_KUNLUN_GET_ROWS");
+    const char *mode=kunlun::execution_option(kunlun::ExecutionOption::get_rows);
     return !mode || !std::strcmp(mode,"1");
 }
 bool get_rows_supported(const ggml_tensor *t) {
@@ -1025,7 +1018,7 @@ void get_rows_compute(backend_context *ctx,ggml_tensor *t) {
         GGML_ABORT("GET_ROWS %s: invalid token IDs or pointer contract on PD%d",t->name,ctx->id);
     ++ctx->embedding_calls;ctx->embedding_tokens+=rows;
     if(!ctx->embedding_rows[rows]++) {
-        auto s=weight.statistics();std::fprintf(stderr,"KUNLUN GET_ROWS PD%d: K=%lld N=%lld M=%d common_ABI=1 weight=%p uploads=%zu upload_bytes=%zu pack_ms=%.3f upload_ms=%.3f\n",ctx->id,(long long)w->ne[0],(long long)w->ne[1],rows,weight.data(),s.uploads,s.upload_bytes,s.pack_ms,s.upload_ms);
+        auto s=weight.statistics();if (kunlun::device_config().trace) std::fprintf(stderr,"KUNLUN GET_ROWS PD%d: K=%lld N=%lld M=%d common_ABI=1 weight=%p uploads=%zu upload_bytes=%zu pack_ms=%.3f upload_ms=%.3f\n",ctx->id,(long long)w->ne[0],(long long)w->ne[1],rows,weight.data(),s.uploads,s.upload_bytes,s.pack_ms,s.upload_ms);
     }
 }
 
@@ -1037,10 +1030,9 @@ bool supports_op(ggml_backend_dev_t, const ggml_tensor * t) {
     const auto * a = t->src[0]; const auto * b = t->src[1];
     for (const auto * src : t->src) {
         if (src) {
-            const char * norm_mode=kunlun_default_on("GGML_KUNLUN_ROW_NORM");
             auto * buffer=src->view_src ? src->view_src->buffer : src->buffer;
             // Loader probes use a zero-sized buffer with no backend context.
-            if(norm_mode && !std::strcmp(norm_mode,"1") && t->op==GGML_OP_MUL &&
+            if(t->op==GGML_OP_MUL &&
                src->type==GGML_TYPE_F32 && ggml_is_vector(src) && std::strstr(src->name,"norm") &&
                buffer && is_ours(buffer->buft) && ((type_context *)buffer->buft->context)->split)return false;
             auto * buf = buffer_of(src);
@@ -1121,8 +1113,7 @@ ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
     auto * ctx = new backend_context{}; ctx->id = ((device_context *)dev->context)->id;
     ctx->activation.enabled=activation_share_enabled();
 #ifdef K200_DIAGNOSTIC_HOOKS
-    const char * act_profile=kunlun::execution_option("KUNLUN_Q4_ACT_PROFILE");
-    ctx->activation.profile=act_profile && !std::strcmp(act_profile,"1");
+    ctx->activation.profile = kunlun::device_config().trace >= 2;
 #endif
     static ggml_guid guid = {0xc3,0xe7,0x03,0x2b,0x9d,0xd1,0x4c,0xc2,0xac,0x8b,0x12,0x5b,0x78,0x32,0x2f,0x90};
     ggml_backend_i iface{};
@@ -1130,59 +1121,65 @@ ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
     iface.free = [](ggml_backend_t b) {
         std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
         auto * c = (backend_context *)b->context;
+        if (c->config.trace && c->config.weights.pp_w8()) {
+            std::fprintf(stderr, "KUNLUN W8 dispatch PD%d pp=%zu m1=%zu fused_pp=%zu\n",
+                         c->id, c->w8_pp, c->w8_m1, c->w8_prefill);
+        }
         release(1-c->id,c->split_x,c->split_x_size); release(1-c->id,c->split_y,c->split_y_size);
         release(c->id,c->local_y,c->local_y_size);
         release(c->id,c->peer_y,c->peer_y_size);
         for(int id=0;id<2;++id)release(id,c->row_pair_output[id],c->row_pair_size[id]);
-        std::fprintf(stderr,"KUNLUN row pair: calls=%zu fused_glu=%zu chunk_waves=%zu\n",c->row_pair_calls,c->row_glu_calls,c->row_chunk_waves);
-        std::fprintf(stderr,"KUNLUN row parallel: completed=%zu declined=%zu\n",c->row_parallel,c->row_declined);
-        auto stats=kunlun::statistics();
-        GGML_LOG_INFO("KUNLUN stats: pd0_mm=%zu pd1_mm=%zu split_mm=%zu p2p_copies=%zu p2p_bytes=%zu\n",stats.matmuls[0],stats.matmuls[1],split_matmuls.load(),stats.peer_copies,stats.peer_bytes);
-        for (int id=0;id<2;++id) {
-            if(c->q6_calls[id]) {auto qs=c->q6[id].statistics();std::fprintf(stderr,"KUNLUN Q6 SDNN totals PD%d: calls=%zu workspace=%zu quant_launches=%zu sd_launches=%zu join_launches=%zu onchip_calls=%zu\n",id,c->q6_calls[id],qs.workspace_bytes,qs.calls,qs.calls,c->q6[id].legacy_calls(),qs.calls-c->q6[id].legacy_calls());}
-            auto mac=c->common[id].mac_statistics();
-            if(mac.baseline_sd_calls || mac.stream_sd_calls)std::fprintf(stderr,
-                "KUNLUN common MAC PD%d: owner=%d baseline=%zu stream=%zu shape_fallback=%zu resident_l1d=%zu\n",
-                id,c->id,mac.baseline_sd_calls,mac.stream_sd_calls,mac.shape_fallbacks,mac.resident_l1d_bytes);
-            auto qa=c->common[id].activation_statistics();
-            if(c->activation.enabled || kunlun::execution_option("KUNLUN_Q4_ACT_PROFILE"))std::fprintf(stderr,
-                "KUNLUN activation PD%d: prepares=%zu reuse=%zu fallback=%zu quant_chunks=%zu quant_launches=%zu prepared_matmuls=%zu prepared_chunks=%zu hbm=%zu quant_ms=%.6f prepare_ms=%.6f\n",
-                id,c->activation.prepares[id],c->activation.hits[id],c->activation.fallback[id],qa.quantized_chunks,qa.quant_kernel_launches,
-                qa.prepared_matmuls,qa.prepared_chunks,qa.hbm_activation_bytes,qa.quantization_ns/1e6,qa.preparation_ns/1e6);
-#ifdef K200_DIAGNOSTIC_HOOKS
-            for(const auto & entry:c->activation.phase_quant[id]) {
-                const auto & q=entry.second;
-                std::fprintf(stderr,"KUNLUN activation phase PD%d: phase=%s quant_chunks=%zu quant_launches=%zu prepares=%zu prepared_matmuls=%zu quant_ms=%.6f prepare_ms=%.6f hbm=%zu\n",
-                    id,entry.first.c_str(),q.quantized_chunks,q.quant_kernel_launches,q.prepare_calls,q.prepared_matmuls,q.quantization_ns/1e6,q.preparation_ns/1e6,q.hbm_activation_bytes);
+        if (c->config.trace) {
+            std::fprintf(stderr,"KUNLUN row pair: calls=%zu fused_glu=%zu chunk_waves=%zu\n",c->row_pair_calls,c->row_glu_calls,c->row_chunk_waves);
+            std::fprintf(stderr,"KUNLUN row parallel: completed=%zu declined=%zu\n",c->row_parallel,c->row_declined);
+            auto stats=kunlun::statistics();
+            GGML_LOG_INFO("KUNLUN stats: pd0_mm=%zu pd1_mm=%zu split_mm=%zu p2p_copies=%zu p2p_bytes=%zu\n",stats.matmuls[0],stats.matmuls[1],split_matmuls.load(),stats.peer_copies,stats.peer_bytes);
+            for (int id=0;id<2;++id) {
+                if(c->q6_calls[id]) {auto qs=c->q6[id].statistics();std::fprintf(stderr,"KUNLUN Q6 SDNN totals PD%d: calls=%zu workspace=%zu quant_launches=%zu sd_launches=%zu join_launches=%zu onchip_calls=%zu\n",id,c->q6_calls[id],qs.workspace_bytes,qs.calls,qs.calls,c->q6[id].legacy_calls(),qs.calls-c->q6[id].legacy_calls());}
+                auto mac=c->common[id].mac_statistics();
+                if(mac.baseline_sd_calls || mac.stream_sd_calls)std::fprintf(stderr,
+                    "KUNLUN common MAC PD%d: owner=%d baseline=%zu stream=%zu shape_fallback=%zu resident_l1d=%zu\n",
+                    id,c->id,mac.baseline_sd_calls,mac.stream_sd_calls,mac.shape_fallbacks,mac.resident_l1d_bytes);
+                auto qa=c->common[id].activation_statistics();
+                if(c->activation.enabled || (kunlun::device_config().trace >= 2))std::fprintf(stderr,
+                    "KUNLUN activation PD%d: prepares=%zu reuse=%zu fallback=%zu quant_chunks=%zu quant_launches=%zu prepared_matmuls=%zu prepared_chunks=%zu hbm=%zu quant_ms=%.6f prepare_ms=%.6f\n",
+                    id,c->activation.prepares[id],c->activation.hits[id],c->activation.fallback[id],qa.quantized_chunks,qa.quant_kernel_launches,
+                    qa.prepared_matmuls,qa.prepared_chunks,qa.hbm_activation_bytes,qa.quantization_ns/1e6,qa.preparation_ns/1e6);
+    #ifdef K200_DIAGNOSTIC_HOOKS
+                for(const auto & entry:c->activation.phase_quant[id]) {
+                    const auto & q=entry.second;
+                    std::fprintf(stderr,"KUNLUN activation phase PD%d: phase=%s quant_chunks=%zu quant_launches=%zu prepares=%zu prepared_matmuls=%zu quant_ms=%.6f prepare_ms=%.6f hbm=%zu\n",
+                        id,entry.first.c_str(),q.quantized_chunks,q.quant_kernel_launches,q.prepare_calls,q.prepared_matmuls,q.quantization_ns/1e6,q.preparation_ns/1e6,q.hbm_activation_bytes);
+                }
+    #endif
+                auto common=c->common[id].statistics();
+                std::fprintf(stderr,"KUNLUN common workspace PD%d: calls=%zu chunks=%zu hbm=%zu l3=%zu slice=%zu tracked_hbm=%zu\n",id,common.calls,common.chunks,common.hbm_workspace_bytes,common.l3_workspace_bytes,common.slice_bytes,kunlun::allocated_bytes(id));
+                auto s=c->native[id].statistics();
+                GGML_LOG_INFO("KUNLUN paths PD%d: native_sd=%zu native_cl=%zu cdnn=%zu direct_q4=%zu scratch_hbm=%zu scratch_l3=%zu native_uploads=%zu native_upload_bytes=%zu native_setup_ms=%.3f hbm_tracked=%zu\n",
+                    id,s.accelerated,s.fallback,c->i8_mm[id],c->q4_mm[id],s.hbm_workspace_bytes,s.l3_workspace_bytes,
+                    native_uploads[id].load(),native_upload_bytes[id].load(),native_upload_ns[id].load()/1e6,kunlun::allocated_bytes(id));
             }
-#endif
-            auto common=c->common[id].statistics();
-            std::fprintf(stderr,"KUNLUN common workspace PD%d: calls=%zu chunks=%zu hbm=%zu l3=%zu slice=%zu tracked_hbm=%zu\n",id,common.calls,common.chunks,common.hbm_workspace_bytes,common.l3_workspace_bytes,common.slice_bytes,kunlun::allocated_bytes(id));
-            auto s=c->native[id].statistics();
-            GGML_LOG_INFO("KUNLUN paths PD%d: native_sd=%zu native_cl=%zu cdnn=%zu direct_q4=%zu scratch_hbm=%zu scratch_l3=%zu native_uploads=%zu native_upload_bytes=%zu native_setup_ms=%.3f hbm_tracked=%zu\n",
-                id,s.accelerated,s.fallback,c->i8_mm[id],c->q4_mm[id],s.hbm_workspace_bytes,s.l3_workspace_bytes,
-                native_uploads[id].load(),native_upload_bytes[id].load(),native_upload_ns[id].load()/1e6,kunlun::allocated_bytes(id));
-        }
-        if(c->row_select_calls)std::fprintf(stderr,"KUNLUN F32 GET_ROWS totals PD%d: calls=%zu bytes=%zu status_D2H=%zu\n",c->id,c->row_select_calls,c->row_select_bytes,c->row_select_calls*256);
-        if(c->embedding_calls)std::fprintf(stderr,"KUNLUN GET_ROWS totals PD%d: calls=%zu tokens=%zu status_D2H=%zu\n",c->id,c->embedding_calls,c->embedding_tokens,c->embedding_calls*256);
-        std::fprintf(stderr,"KUNLUN SwiGLU totals PD%d: calls=%zu elements=%zu\n",c->id,c->glu_calls,c->glu_elements);
-        for(const auto &v:c->glu_phases)std::fprintf(stderr,"KUNLUN SwiGLU phase PD%d %s calls=%zu\n",c->id,v.first.c_str(),v.second);
-        kunlun::kv_max_log_statistics();
-        auto fs=kunlun::flash_statistics(c->attention);
-        if(fs.calls)std::fprintf(stderr,"KUNLUN Flash totals PD%d: calls=%zu hbm=%zu l3=%zu block=%d query_tile=%d\n",c->id,fs.calls,fs.hbm_workspace_bytes,fs.l3_workspace_bytes,fs.block,fs.query_tile);
-        auto as=kunlun::attention_statistics(c->attention);
-        std::fprintf(stderr,"KUNLUN Attention totals PD%d: matmul=%zu softmax=%zu cont=%zu rope=%zu hbm=%zu l3=%zu host_trig=%zu pack=%zu\n",c->id,as.matmuls,as.softmax,as.copies,as.rope,as.hbm_workspace_bytes,as.l3_workspace_bytes,as.rope_host_trig,as.pack_calls);
-        for(const auto &v:c->attention_phases)std::fprintf(stderr,"KUNLUN Attention phase PD%d %s calls=%zu\n",c->id,v.first.c_str(),v.second);
-        if(c->activation.enabled)std::fprintf(stderr,"KUNLUN activation graph PD%d: graphs=%zu groups=%zu writes=%zu p2p_saved_calls=%zu p2p_saved_bytes=%zu\n",
-            c->id,c->activation.graphs,c->activation.groups,c->activation.write_invalidations,c->activation.peer_saved_calls,c->activation.peer_saved_bytes);
-        if(c->pair_diagnostics){auto ps=kunlun::common_q4_pair_statistics(c->common[c->id]);
-            std::fprintf(stderr,"KUNLUN GateUp pair PD%d: candidates=%zu calls=%zu fallback=%zu sdnn_launches_saved=%zu sum_launches_saved=%zu l3=%zu\n",c->id,c->pair_candidates,c->pair_calls,c->pair_fallbacks,c->pair_calls,c->pair_calls,ps.l3_partial_bytes);}
-        if(c->pair_diagnostics){
-            std::fprintf(stderr,"KUNLUN GateUp modes PD%d: seen=%u\n",c->id,c->pair_modes_seen);
-            const char *skips[]={"tensor_eligibility","different_input","output_consumers","swiglu_pattern","shape_or_weight","no_pair_graph"};
-            const char *reasons[]={"not_attempted","success","disabled","invalid_input","configuration","weight_abi","lease","alias","workspace"};
-            for(size_t i=0;i<6;++i)if(c->pair_skips[i])std::fprintf(stderr,"KUNLUN GateUp skip PD%d: reason=%s count=%zu\n",c->id,skips[i],c->pair_skips[i]);
-            for(size_t i=0;i<9;++i)if(c->pair_reasons[i])std::fprintf(stderr,"KUNLUN GateUp decline PD%d: reason=%s count=%zu\n",c->id,reasons[i],c->pair_reasons[i]);
+            if(c->row_select_calls)std::fprintf(stderr,"KUNLUN F32 GET_ROWS totals PD%d: calls=%zu bytes=%zu status_D2H=%zu\n",c->id,c->row_select_calls,c->row_select_bytes,c->row_select_calls*256);
+            if(c->embedding_calls)std::fprintf(stderr,"KUNLUN GET_ROWS totals PD%d: calls=%zu tokens=%zu status_D2H=%zu\n",c->id,c->embedding_calls,c->embedding_tokens,c->embedding_calls*256);
+            std::fprintf(stderr,"KUNLUN SwiGLU totals PD%d: calls=%zu elements=%zu\n",c->id,c->glu_calls,c->glu_elements);
+            for(const auto &v:c->glu_phases)std::fprintf(stderr,"KUNLUN SwiGLU phase PD%d %s calls=%zu\n",c->id,v.first.c_str(),v.second);
+            kunlun::kv_max_log_statistics();
+            auto fs=kunlun::flash_statistics(c->attention);
+            if(fs.calls)std::fprintf(stderr,"KUNLUN Flash totals PD%d: calls=%zu hbm=%zu l3=%zu block=%d query_tile=%d\n",c->id,fs.calls,fs.hbm_workspace_bytes,fs.l3_workspace_bytes,fs.block,fs.query_tile);
+            auto as=kunlun::attention_statistics(c->attention);
+            std::fprintf(stderr,"KUNLUN Attention totals PD%d: matmul=%zu softmax=%zu cont=%zu rope=%zu hbm=%zu l3=%zu host_trig=%zu pack=%zu\n",c->id,as.matmuls,as.softmax,as.copies,as.rope,as.hbm_workspace_bytes,as.l3_workspace_bytes,as.rope_host_trig,as.pack_calls);
+            for(const auto &v:c->attention_phases)std::fprintf(stderr,"KUNLUN Attention phase PD%d %s calls=%zu\n",c->id,v.first.c_str(),v.second);
+            if(c->activation.enabled)std::fprintf(stderr,"KUNLUN activation graph PD%d: graphs=%zu groups=%zu writes=%zu p2p_saved_calls=%zu p2p_saved_bytes=%zu\n",
+                c->id,c->activation.graphs,c->activation.groups,c->activation.write_invalidations,c->activation.peer_saved_calls,c->activation.peer_saved_bytes);
+            if(c->pair_diagnostics){auto ps=kunlun::common_q4_pair_statistics(c->common[c->id]);
+                std::fprintf(stderr,"KUNLUN GateUp pair PD%d: candidates=%zu calls=%zu fallback=%zu sdnn_launches_saved=%zu sum_launches_saved=%zu l3=%zu\n",c->id,c->pair_candidates,c->pair_calls,c->pair_fallbacks,c->pair_calls,c->pair_calls,ps.l3_partial_bytes);}
+            if(c->pair_diagnostics){
+                std::fprintf(stderr,"KUNLUN GateUp modes PD%d: seen=%u\n",c->id,c->pair_modes_seen);
+                const char *skips[]={"tensor_eligibility","different_input","output_consumers","swiglu_pattern","shape_or_weight","no_pair_graph"};
+                const char *reasons[]={"not_attempted","success","disabled","invalid_input","configuration","weight_abi","lease","alias","workspace"};
+                for(size_t i=0;i<6;++i)if(c->pair_skips[i])std::fprintf(stderr,"KUNLUN GateUp skip PD%d: reason=%s count=%zu\n",c->id,skips[i],c->pair_skips[i]);
+                for(size_t i=0;i<9;++i)if(c->pair_reasons[i])std::fprintf(stderr,"KUNLUN GateUp decline PD%d: reason=%s count=%zu\n",c->id,reasons[i],c->pair_reasons[i]);
+            }
         }
         single_m1_destroy(c); delete c; delete b;
     };
@@ -1194,6 +1191,7 @@ ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
         if (single_m1_try_execute(c, graph)) return GGML_STATUS_SUCCESS;
         int pp_start_node = 0;
         if (single_pp_try_execute(c, graph, pp_start_node)) {
+            if (c->config.trace && c->config.weights.pp_w8()) ++c->w8_prefill;
             if (pp_start_node >= ggml_graph_n_nodes(graph)) return GGML_STATUS_SUCCESS;
         }
         ActivationGraphScope activation_scope(c,graph);
@@ -1225,8 +1223,6 @@ ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
 
 ggml_backend_buffer_type_t split_type(int main_device, const float * fractions) {
     if (main_device < 0 || main_device > 1) return nullptr;
-    const char * mode=kunlun::execution_option("GGML_KUNLUN_ROW_SPLIT");
-    if (main_device == 1 && mode && std::strcmp(mode,"legacy") == 0) return nullptr;
     int count = 0; if (kunlun::device_count(&count) || count != 2) return nullptr;
     double f = .5;
     if (fractions) {
@@ -1249,40 +1245,14 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
     static ggml_backend_reg reg{};
     static std::once_flag once;
     std::call_once(once, [] {
-        kunlun::device_config();
-        current();
+        kunlun::DeviceConfig device;
+        device.trace = ggml_kunlun::Config::defaults().trace;
+        kunlun::device_config(&device);
         ggml_kunlun_set_hooks(&hooks);
-        std::atexit(log_native_totals);
-        std::atexit(log_common_totals);
-        for(const char *name:{"GGML_KUNLUN_ATTENTION","GGML_KUNLUN_ROPE"})if(const char *value=kunlun::execution_option(name))
-            if(std::strcmp(value,"0") && std::strcmp(value,"1") && !(std::strcmp(name,"GGML_KUNLUN_ATTENTION")==0 && std::strcmp(value,"tg")==0))std::fprintf(stderr,"KUNLUN invalid %s=%s; feature disabled\n",name,value);
-        const char *glu_setting=kunlun::execution_option("GGML_KUNLUN_SWIGLU");
-        if(glu_setting && std::strcmp(glu_setting,"0") && std::strcmp(glu_setting,"1") && std::strcmp(glu_setting,"pp"))
-            std::fprintf(stderr,"KUNLUN SwiGLU disabled: invalid GGML_KUNLUN_SWIGLU=%s (expected 0, 1 or pp)\n",glu_setting);
-        const char * common_setting=kunlun::execution_option("GGML_KUNLUN_COMMON_Q4");
-        if (common_setting && std::strcmp(common_setting,"0") && std::strcmp(common_setting,"1"))
-            std::fprintf(stderr,"KUNLUN common Q4 disabled: invalid GGML_KUNLUN_COMMON_Q4=%s (expected 0 or 1)\n",common_setting);
-        const char * mac_setting=kunlun::execution_option("KUNLUN_Q4_MAC_DMA");
-        if(mac_setting && std::strcmp(mac_setting,"0") && std::strcmp(mac_setting,"1"))
-            std::fprintf(stderr,"KUNLUN Q4 MAC/DMA disabled: invalid KUNLUN_Q4_MAC_DMA=%s (expected 0 or 1)\n",mac_setting);
-        if(!mac_setting || !std::strcmp(mac_setting,"1"))std::fprintf(stderr,
-            "KUNLUN Q4 MAC/DMA: %s; library shape dispatch, unchanged GEMM\n",common_enabled()?"shape-selected enabled":"disabled (requires GGML_KUNLUN_COMMON_Q4=1)");
-        const char * share_setting=kunlun::execution_option("GGML_KUNLUN_Q4_ACT_SHARE");
-        if(share_setting && std::strcmp(share_setting,"0") && std::strcmp(share_setting,"1"))
-            std::fprintf(stderr,"KUNLUN activation sharing disabled: invalid GGML_KUNLUN_Q4_ACT_SHARE=%s (expected 0 or 1)\n",share_setting);
-        if(!share_setting || !std::strcmp(share_setting,"1"))std::fprintf(stderr,
-            "KUNLUN activation sharing: %s; graph-local tensor generations, per-PD leases\n",common_enabled()?"shape-selected enabled":"disabled (requires GGML_KUNLUN_COMMON_Q4=1)");
-        if (kunlun::device_config().trace) {
-            std::fprintf(stderr,"KUNLUN optimization policy: common=%d share=%d MAC_DMA=%s NMAJOR=%s GEMM_OWNERS=%s LARGE_PP=%s SWIGLU=%s; library shape/capacity guards remain active\n",
-                common_enabled(), activation_share_enabled(),
-                mac_setting ? mac_setting : "auto(default)",
-                kunlun::execution_option("KUNLUN_Q4_NMAJOR") ? kunlun::execution_option("KUNLUN_Q4_NMAJOR") : "auto(default)",
-                kunlun::execution_option("KUNLUN_Q4_GEMM_OWNERS") ? kunlun::execution_option("KUNLUN_Q4_GEMM_OWNERS") : "auto(default)",
-                kunlun::execution_option("KUNLUN_LARGE_PP") ? kunlun::execution_option("KUNLUN_LARGE_PP") : "1(default)",
-                glu_setting ? glu_setting : "1(default)");
+        if (device.trace) {
+            std::atexit(log_native_totals);
+            std::atexit(log_common_totals);
         }
-        std::fprintf(stderr,"KUNLUN effective defaults: common_q4=%d q6_sdnn=%d get_rows=%d get_rows_f32=%d prune_mixed=%s large_pp=%s swiglu=%s\n",int(common_enabled()),int(q6_enabled()),int(get_rows_enabled()),int(get_rows_f32_enabled()),kunlun::execution_option("GGML_KUNLUN_PRUNE_INACTIVE_MIXED")?kunlun::execution_option("GGML_KUNLUN_PRUNE_INACTIVE_MIXED"):"1(default)",kunlun::execution_option("KUNLUN_LARGE_PP")?kunlun::execution_option("KUNLUN_LARGE_PP"):"1(default)",kunlun::execution_option("GGML_KUNLUN_SWIGLU")?kunlun::execution_option("GGML_KUNLUN_SWIGLU"):"1(default)");
-        if (common_enabled()) std::fprintf(stderr,"KUNLUN common Q4 enabled: common ABI v1 > legacy native > requant I8; M>1 Row A8, M=1 two-component A8\n");
         type_iface.get_name = [](ggml_backend_buffer_type_t b) { return ((type_context *)b->context)->name.c_str(); };
         type_iface.alloc_buffer = alloc_buffer;
         type_iface.get_alignment = [](ggml_backend_buffer_type_t) -> size_t { return 256; };
@@ -1292,8 +1262,7 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
             if (((type_context *)b->context)->split) return ggml_nbytes(t);
             if (use_q6(t)) return kunlun::q6_k_size(t->ne[0],t->ne[1]);
             if (use_common(t)) return weight_plan(current().weights,t->ne[0],t->ne[1],t->name)->bytes();
-            if (use_native(t)) return kunlun::native_q4_size(t->ne[0],t->ne[1]);
-            return use_i8(t) ? packed_size(t->ne[0],t->ne[1]) : ggml_nbytes(t);
+            return ggml_nbytes(t);
         };
         buffer_iface.get_base = [](ggml_backend_buffer_t b) { return ((buffer_context *)b->context)->base; };
         buffer_iface.init_tensor = [](ggml_backend_buffer_t b, ggml_tensor * t) {
@@ -1303,17 +1272,13 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
             // Raw/unregistered tensors and transposed/multi-stream layouts fall back.
             if(!c->type->split&&t->type==GGML_TYPE_F16&&ggml_is_contiguous(t)&&t->ne[2]==1&&t->ne[3]==1&&t->ne[0]>=64&&t->ne[0]%64==0&&t->ne[0]<=16384&&t->ne[1]>0&&t->ne[1]<=65536&&std::strncmp(t->name,"cache_",6)==0&&(std::strstr(t->name,"k_l")||std::strstr(t->name,"v_l")))
                 c->kv_maxima.emplace_back(new kunlun::KVMaxCache(c->type->id,t->data,ggml_nbytes(t),t->ne[0],t->ne[1],t->name));
-            const char * native_setting=kunlun::execution_option("GGML_KUNLUN_NATIVE_Q4");
-            if (native_setting && std::strcmp(native_setting,"1")==0 && t->type==GGML_TYPE_Q4_0 && !use_native(t) && !use_common(t))
-                std::fprintf(stderr,"KUNLUN native Q4 storage fallback: tensor=%s K=%lld N=%lld reason=outside validated native shape/layout method=%s\n",
-                    t->name,(long long)t->ne[0],(long long)t->ne[1],use_i8(t)?"CDNN":"existing Q4");
             if (common_enabled() && t->type==GGML_TYPE_Q4_0 && !use_common(t))
-                std::fprintf(stderr,"KUNLUN common storage fallback: tensor=%s K=%lld N=%lld reason=type/shape/stride/view method=%s\n",t->name,(long long)t->ne[0],(long long)t->ne[1],use_native(t)?"legacy native":use_i8(t)?"CDNN":"original Q4");
-            if (!c->type->split && !use_i8(t) && !use_native(t) && !use_common(t) && !use_q6(t)) return GGML_STATUS_SUCCESS;
+                std::fprintf(stderr,"KUNLUN common storage fallback: tensor=%s K=%lld N=%lld reason=type/shape/stride/view method=original Q4\n",t->name,(long long)t->ne[0],(long long)t->ne[1]);
+            if (!c->type->split && !use_common(t) && !use_q6(t)) return GGML_STATUS_SUCCESS;
             std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
             auto p = std::make_shared<tensor_parts>();
             GGML_ASSERT(ggml_is_matrix(t));
-            p->packed=use_i8(t); p->native=use_native(t);p->common=use_common(t);p->q6=use_q6(t); p->k=t->ne[0];
+            p->common=use_common(t);p->q6=use_q6(t); p->k=t->ne[0];
             p->neox_rope_perm = (!c->type->split && p->common && p->k == 4096 && t->ne[1] == 4096 && (std::strstr(t->name, "attn_q.weight") || std::strstr(t->name, "attn_k.weight")));
             if (p->packed || p->native || p->common || p->q6) p->original.resize(ggml_nbytes(t));
             if (c->type->split) { p->rows[0] = t->ne[1] * c->type->fraction; if(p->q6)p->rows[0]=p->rows[0]/32*32; p->rows[1] = t->ne[1] - p->rows[0]; }
@@ -1362,12 +1327,7 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
         buffer_iface.set_tensor_2d = [](ggml_backend_buffer_t b,ggml_tensor * t,const void * data,size_t offset,size_t bytes,size_t count,size_t stride_tensor,size_t stride_data) {
             std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
             auto * p=(t->type==GGML_TYPE_Q4_0 || t->type==GGML_TYPE_Q6_K)?(tensor_parts *)t->extra:nullptr;
-            const char * flag=option("GGML_KUNLUN_TP_FFN");
-            const bool tp_row = t->type == GGML_TYPE_Q4_0 &&
-                ((t->ne[0] == 4096 && (t->ne[1] == 2048 || t->ne[1] == 5504)) ||
-                 ((t->ne[0] == 2048 || t->ne[0] == 5504) && t->ne[1] == 4096));
-            const bool batch_upload = flag ? !std::strcmp(flag,"1") :
-                tp_row && bytes == ggml_row_size(t->type, t->ne[0]) && stride_tensor == bytes;
+            const bool batch_upload = current().backend.tp_ffn;
             if(batch_upload && p && p->common && !t->view_src && count) {
                 GGML_ASSERT(offset<=p->original.size() && bytes<=p->original.size()-offset &&
                     (!stride_tensor || count-1<=(p->original.size()-offset-bytes)/stride_tensor));

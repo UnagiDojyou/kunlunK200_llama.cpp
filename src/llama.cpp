@@ -167,19 +167,6 @@ static bool llama_prepare_tensor_devices(llama_model * model, ggml_backend_dev_t
             LLAMA_LOG_ERROR("%s: use -dev KUNLUN0/KUNLUN1 for Kunlun Tensor Split\n", __func__);
             return false;
         }
-        for (const char * name : {"GGML_KUNLUN_TENSOR_PARALLEL", "GGML_KUNLUN_TP_FFN", "GGML_KUNLUN_TP_ATTENTION"}) {
-            const char * value = ggml_kunlun_option(name);
-            if (value && std::strcmp(value, "1")) {
-                LLAMA_LOG_ERROR("%s: Kunlun Tensor Split requires %s=1\n", __func__, name);
-                return false;
-            }
-        }
-        const char * group = ggml_kunlun_option("GGML_KUNLUN_TP_GROUP");
-        const char * quant = ggml_kunlun_option("GGML_KUNLUN_TP_QUANT");
-        if ((group && !std::strcmp(group, "0")) || (quant && std::strcmp(quant, "global"))) {
-            LLAMA_LOG_ERROR("%s: Kunlun Tensor Split requires grouped execution and GLOBAL Q4 quantization\n", __func__);
-            return false;
-        }
     }
     model->get_split_state_ud = {count, model, kunlun};
     return true;

@@ -1,6 +1,6 @@
 // Llama 2 first chunk. Reject arbitrary position layouts and noncausal masks.
 static bool tp_v7_attn(TPGroupExecutor *g,ggml_cgraph **graphs,const ggml_backend_meta_node_descriptor *desc,size_t i,size_t n) {
-    if(!g->v7pp || !tp_v7_opt("KUNLUN_TP_FA") || tp_serial() || !tp_attention_enabled() || i+18>=n)return false;
+    if(!g->v7pp || !true || tp_serial() || !tp_attention_enabled() || i+18>=n)return false;
     auto *first=ggml_graph_node(graphs[0],i);
     const int m=first->ne[1];
     if(first->op!=GGML_OP_MUL_MAT || first->ne[0]!=2048 || (m!=512 && m!=256 && m!=128))return false;

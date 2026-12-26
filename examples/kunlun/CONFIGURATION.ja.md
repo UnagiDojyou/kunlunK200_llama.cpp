@@ -1,36 +1,41 @@
-# K200 の設定と回帰試験（Step 1a）
+# K200 の設定と回帰試験（Step 1b）
 
-通常の起動時は Kunlun バックエンドの登録で環境を一度取り込み、従来の変数と既定値を使う。起動後の setenv で既存モデルの配置は変化しない。K200_PROFILE_PHASE は計測区間のマーカーとして引き続き動的に読む。5 種のプロファイルを 1 変数に統合する作業は Step 1b に残した。
+通常利用の設定、既定値、対応 Split は [DEFAULTS.md](../../DEFAULTS.md) にまとめた。旧設定への別名は用意しない。新しいプロファイル名の誤りや不正なトレースレベルはモデルのロード前に拒否する。
 
-## 固定する時点
+## 固定時点
 
-1. kunlun::DeviceConfig は初期化時に固定する。カーネルの場所、診断レベル、PD ごとの HBM と L3 の上限を保持する。ライブラリを直接使う場合は初回の device_config に構造体を渡せる。
-2. llama_model_base::load_tensors の先頭で要求した WeightConfig をコピーする。モデル構造と配置の検証は llama 側が行う。ロード中は重みの名前と分割後の K、N から同じ Q4Plan を取得し、最初の物理サイズ照会、領域確保、ハンドル生成、転送で共有する。すべての主領域を確保した後、最初の転送前に Q4 と Q6 の付随領域を予約する。
-3. ggml_kunlun::BackendConfig はグラフ構築前に確定する。バックエンドがコピーを保持し、計算時はその構成を使う。Attention、Flash、RoPE、SwiGLU、Row、TP、単一 PD の高速経路を扱う。Q/K の RoPE 配列順は、当該投影の転送済みハンドルから判定する。
+1. バックエンド登録時にプロセス既定値を一度だけ読み取る。ライブラリは初回の `device_config` でカーネルの場所とメモリ上限、渡されたトレースレベルを固定する。
+2. モデル側で最初のサイズ照会前に要求プロファイルを保存する。正規のテンソル名と分割後の K、N を使って同じ `Q4Plan` を照会・確保・転送で共有する。モデルの型、層数、ヘッド数、重み名、形状、配置と容量を転送前に確認する。
+3. コンテキスト生成時にモデルの設定を引き継ぐ。グラフ構築前に機能設定を固定する。実行時は転送が成功したハンドルの実効配置を使う。
 
-## 判定とエラー
+`gu` は旧 gu_2_28、`gud` は旧 gud_2_28 に相当する。W4 への変換時に行単位の誤差から行列全体の NMSE を計算する。0.02 以下なら W4、超過時は理由付きエラーとなる。両プロファイルとも既定で W8 退避を禁止する。構造体から明示的に許可した場合だけサイズ照会の段階で W8 の領域を予約する。予約に失敗したら転送を開始しない。転送に失敗したハンドルは公開しない。
 
-- V7 は Single、Tensor、Layer、ref は Single（KUNLUN_W8_PP=0）と Layer で検証する。検証用 7B の ref Single で KUNLUN_W8_PP=1 を使うと容量を超える。
-- W8 は Single と Layer で検証する。Row と Tensor はロード前に拒否する。W8 単独の要求時は分割後の対象数も確認する。
-- gu_2_28 と gud_2_28 は全層を単一 PD に置く 32 層の Llama 2 7B Q4_0 が対象。各層の重み名、形状、型を転送前に検証する。
-- 既定では GU/GUD の W8 退避は無効。転送時に有限の NMSE が 0.02 以下なら W4 を採用する。超過時は理由付きロードエラーを返す。従来の KUNLUN_PP_W8=1 も明示した場合だけ W8 分をサイズ照会から予約し、超過時に W8 へ退避する。予約失敗時はロード前に拒否する。
-- CommonQ4Weight::effective() は転送完了まで pending を返す。GGML は成功したハンドルだけを公開する。実行経路は転送結果のフラグを使う。
+## 試験
 
-## テストとベンチ
+`B` はソース直下のビルド、`MODEL` は対象 GGUF、`PROMPT` は Step 0 の自由生成用入力、`OUT` は検証用の出力先とする。実機試験は同一の温度監視ディレクトリを使い、1件ずつ実行する。
 
-GGML_KUNLUN=ON、GGML_BACKEND_DL=OFF、LLAMA_BUILD_TESTS=ON、LLAMA_BUILD_EXAMPLES=ON でビルドする。SDK の共有ライブラリとカーネルの場所を設定し、実機試験では同じ温度監視ディレクトリを使う。
-
-~~~sh
+```sh
+export K200_TEST_LOG_DIR="$OUT/thermal"
+export KUNLUN_KERNEL_DIR="$B/kunlunk200/lib/kunlunk200/kernels"
+guard=vendor/KunlunK200/tools/thermal-guard.py
+python3 examples/kunlun/test-env.py
 ctest --test-dir "$B" -R '^kunlun-config-host$' --output-on-failure
-python3 vendor/KunlunK200/tools/thermal-guard.py --name config --seconds 120 -- "$B/bin/kunlun-config-test" --device
-python3 examples/kunlun/test-reload.py "$OUT" --smoke "$B/bin/kunlun-llm-smoke" --model "$MODEL" --prompt "$PROMPT"
-python3 examples/kunlun/test-reload.py "$OUT" --verify-only --check-w8-decode
-~~~
+python3 "$guard" --name device --seconds 300 -- "$B/bin/kunlun-config-test" --device
+python3 "$guard" --name capacity --seconds 300 -- "$B/bin/kunlun-config-test" --capacity "$MODEL"
+python3 examples/kunlun/test-profiles.py --bench "$B/bin/llama-bench" --model "$MODEL" --output "$OUT"
+python3 examples/kunlun/test-reload.py "$OUT/reload" --check-w8-decode --smoke "$B/bin/kunlun-llm-smoke" --model "$MODEL" --prompt "$PROMPT"
+```
 
-テストでは ggml-kunlun/config.h の ggml_kunlun::Config を作り、呼び出しスレッドで ConfigScope をモデル読み込みからグラフ構築まで保持する。スコープは値をコピーする。子ライブラリ単独では Q4Plan に WeightConfig を直接渡せる。OptionScope は従来の実行オプションを切り替える A/B 試験用。llama-bench のペア測定は 2 種の対象スイッチだけを動的に扱う。
+ホスト試験は層 1、2、28、29 の gate、up、down と、0.02 の直前・等値・直後を検査する。実機試験は閾値を変更せず、外れ値を含む Q4 ブロックを転送する。逐次再ロードは単独実行と同一 PD での両順序を比較する。位相タグは試験プログラムの `K200_TEST_PROFILE_PHASE` が供給する。通常利用では設定不要。
 
-test-reload.py は KUNLUN0 で単独 2 プロセスと逐次 2 プロセスを実行する。各ペアでバックエンドの初期化は 1 回、モデルとコンテキストは 1 回ずつ解放する。64 ステップ × 語彙 32,000 の全 FP32 logits をバイト比較する。EOS までが 64 トークン未満になる入力はこの試験に使えない。
+## 補足の性能・精度検査
 
-Step 0 の入力を使ったときは --check-w8-decode で単独の w8.log も検査する。実効配置が PP W8 の M=1 投影は自前で入力を量子化する。共有用に準備した入力はライブラリで拒否されるため、GGML の共有候補から外す。224 個の W8 重みと M=1 の通常経路を確認し、共有の準備・再利用・拒否がすべて 0 であることを検査する。この追加検査には融合 prefill を使う Step 0 と同じ条件が必要になる。
+トレースレベル1で取得した PP512、TG128 のログを perf-w8-single.log と perf-w8-layer.log として保存し、同じディレクトリを test-w8-paths.py に渡す。配置件数、対象外の件数、単一 PD の融合 PP と Layer の通常 PP、両方の M=1 呼び出し数を検査する。
 
-[環境変数読み手一覧](env-readers-step1a.csv) は Step 0 のタグ baseline/k200-cleanup-20261225 と Step 1a の対照表。llama は親、library は vendor/KunlunK200 を起点とする。行番号には名前を渡すループ、パーサー、間接参照、設定の振り分けも含む。audit_scope は旧台帳の分類を維持し、追加分を additional とした。scopes はソースからの分類。生成物と履歴用レポートはこの表から外した。
+Tensor の精度評価では 512 トークンの各文書を 512 行で投入する。最後の実トークンも入力し、因果マスクを使う。最後の出力は保存も採点もせず、各文書の先頭 511 位置を CPU 基準と比較する。ほかの Split は従来の投入行数を使う。
+
+## 台帳
+
+[env-vars.csv](env-vars.csv) の先頭8列は監査時の記録であり、現在の扱いは「判断」「現行区分」以降と「新名称」「唯一の読取元」を参照する。v4 の260行と後続の追加分は「起点」で区別する。実行時の読取元は各変数につき1か所。テストの列には独立した実行ファイルごとの利用箇所を列挙した。パス冒頭の `L/` はサブモジュールを指す。ビルド集計は CMake の導出値と導入用変数も含む。[env-history.csv](env-history.csv) は Step 1a の履歴参照を別集計したもの。履歴文書・過去の実験スクリプトは移行対象から外した。
+
+試験 ID は ENV が静的検査、BUILD がビルド、HOST が設定・境界、NEG が拒否、TRACE が診断、TEST が試験用入力、MATRIX が実機の速度・品質比較を示す。各テスト変数の全値を網羅することを意味しない。旧 BASELINE は標準の16を固定して削除した。

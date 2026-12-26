@@ -181,6 +181,10 @@ llama_context::llama_context(
     //     may need to be backend-dependent
     LLAMA_LOG_INFO("%s: constructing llama_context\n", __func__);
 
+    const auto * kunlun = model.kunlun_config ? ggml_kunlun_get_hooks() : nullptr;
+    std::unique_ptr<void, void (*)(void *)> kunlun_scope(
+        kunlun ? kunlun->bind(model.kunlun_config.get()) : nullptr, kunlun ? kunlun->unbind : nullptr);
+
     t_start_us = model.t_start_us;
     t_load_us  = model.t_load_us;
 
@@ -1524,8 +1528,7 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
     // in order to correctly reuse a graph, it's full topology has to be uniquely determined by these parameters
     const auto gparams = graph_params(res, ubatch, mctx, gtype);
 
-    const char * timing = model.get_split_state_ud.kunlun ? ggml_kunlun_option("GGML_KUNLUN_GRAPH_TIMING") : nullptr;
-    const bool graph_timing = timing && std::strcmp(timing, "1") == 0;
+    const bool graph_timing = model.get_split_state_ud.kunlun && ggml_kunlun_trace() == 2;
     if (!graph_reuse_disable && gf_res_prev_active == res && res->can_reuse(gparams)) {
         if (graph_timing) {
             const auto * mask = ggml_graph_get_tensor(gf, "attn_inp_kq_mask");
@@ -1563,12 +1566,7 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
             const bool supported_decode = supported_graph && mctx && ubatch.n_tokens == 1 && ubatch.n_seqs_unq == 1 &&
                 n_outputs == 1 && model.output && model.output->type == GGML_TYPE_Q6_K &&
                 model.output->ne[0] == 4096 && model.output->ne[1] == 32000;
-            const char * batch_placement = supported_pp ? ggml_kunlun_option("GGML_KUNLUN_TP_PP_BUILD_PROBE_BATCH") :
-                supported_decode ? ggml_kunlun_option("GGML_KUNLUN_TP_DECODE_BUILD_PROBE_BATCH") : nullptr;
-            const bool batch_probes = (supported_pp || supported_decode) &&
-                (!batch_placement || std::strcmp(batch_placement, "1") == 0);
-            const char * probe_cache = batch_probes ? ggml_kunlun_option("GGML_KUNLUN_TP_GRAPH_PROBE_CACHE") : nullptr;
-            if (batch_probes && (!probe_cache || std::strcmp(probe_cache, "1") == 0)) {
+            if (supported_pp || supported_decode) {
                 graph_placements placements;
                 auto deferred_params = gparams;
                 deferred_params.cb = graph_get_cb(&placements);
@@ -1623,8 +1621,7 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
         if (model.get_split_state_ud.kunlun && gtype == LLM_GRAPH_TYPE_DEFAULT && sampling.samplers.empty() &&
             !cparams.embeddings && !cparams.embeddings_nextn && model.output && model.output->type == GGML_TYPE_Q6_K &&
             logits_tensor && logits_tensor->op == GGML_OP_MUL_MAT && logits_tensor->src[0] == model.output) {
-            const char * flag = ggml_kunlun_option("GGML_KUNLUN_TP_OUTPUT_PD0");
-            if ((!flag || std::strcmp(flag,"1") == 0) && ggml_backend_meta_mark_first_output(gf, logits_tensor) &&
+            if (ggml_backend_meta_mark_first_output(gf, logits_tensor) &&
                     model.arch == LLM_ARCH_LLAMA && model.type == LLM_TYPE_7B &&
                     model.ftype() == LLAMA_FTYPE_MOSTLY_Q4_0 && !cparams.cb_eval && !cparams.training &&
                     loras->empty() && logits_tensor->ne[1] == 1) {
@@ -1648,7 +1645,7 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
                     return nullptr;
                 }
             }
-            if (ggml_kunlun_option("GGML_KUNLUN_CONTEXT_TRACE")) {
+            if (ggml_kunlun_trace() == 2) {
                 LLAMA_LOG_INFO("%s: Kunlun Tensor Split M=%u nodes=%d splits=%d CPU ops=0\n",
                         __func__, ubatch.n_tokens, ggml_graph_n_nodes(gf), ggml_backend_sched_get_n_splits(sched.get()));
             }

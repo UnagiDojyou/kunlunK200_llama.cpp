@@ -2383,16 +2383,16 @@ int llama_bench(int argc, char ** argv) {
 #ifdef LLAMA_KUNLUN_BENCH
         std::unique_ptr<kunlun::OptionScope> paired_options;
 #endif
-        if (std::getenv("K200_BENCH_SEQUENCE")) {
-            const char * v = std::getenv("K200_BENCH_SWITCH");
-            if (v && (!std::strcmp(v, "GGML_KUNLUN_Q4_GATE_UP_PAIR") || !std::strcmp(v, "KUNLUN_Q4_GEMV_SUM_FAST"))) {
+        if (std::getenv("K200_TEST_BENCH_SEQUENCE")) {
+            const char * v = std::getenv("K200_TEST_BENCH_SWITCH");
+            if (v && (!std::strcmp(v, "K200_TEST_Q4_GATE_UP_PAIR") || !std::strcmp(v, "K200_TEST_Q4_GEMV_SUM_FAST"))) {
 #ifdef LLAMA_KUNLUN_BENCH
                 // Only these execution switches are mutable in the paired benchmark.
-                paired_options.reset(new kunlun::OptionScope([](const char * key) {
-                    if (!std::strcmp(key, "GGML_KUNLUN_Q4_GATE_UP_PAIR") || !std::strcmp(key, "KUNLUN_Q4_GEMV_SUM_FAST")) {
-                        return static_cast<const char *>(std::getenv(key));
-                    }
-                    return kunlun::process_option(key);
+                paired_options.reset(new kunlun::OptionScope([](kunlun::ExecutionOption key) -> const char * {
+                    using E = kunlun::ExecutionOption;
+                    if (key == E::q4_gate_up_pair) return std::getenv("K200_TEST_Q4_GATE_UP_PAIR");
+                    if (key == E::q4_gemv_sum_fast) return std::getenv("K200_TEST_Q4_GEMV_SUM_FAST");
+                    return nullptr;
                 }));
 #endif
                 setenv(v, "0", 1);
@@ -2464,10 +2464,10 @@ int llama_bench(int argc, char ** argv) {
             }
         }
 
-        const char * paired_sequence = std::getenv("K200_BENCH_SEQUENCE");
-        const char * paired_variable = std::getenv("K200_BENCH_SWITCH");
+        const char * paired_sequence = std::getenv("K200_TEST_BENCH_SEQUENCE");
+        const char * paired_variable = std::getenv("K200_TEST_BENCH_SWITCH");
         if (paired_sequence && *paired_sequence) {
-            if (!paired_variable || (std::strcmp(paired_variable,"GGML_KUNLUN_Q4_GATE_UP_PAIR") && std::strcmp(paired_variable,"KUNLUN_Q4_GEMV_SUM_FAST")) ||
+            if (!paired_variable || (std::strcmp(paired_variable,"K200_TEST_Q4_GATE_UP_PAIR") && std::strcmp(paired_variable,"K200_TEST_Q4_GEMV_SUM_FAST")) ||
                 (int)std::strlen(paired_sequence)!=params.reps || t.n_depth) { std::fprintf(stderr,"invalid paired benchmark contract\n"); std::exit(1); }
             for (const char * p=paired_sequence;*p;++p) if (*p!='0' && *p!='1')std::exit(1);
             std::fprintf(stderr,"K200PAIR protocol full_workload_warmup=0,1 seed=1234; use per-trial records, not mixed JSON averages\n");

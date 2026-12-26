@@ -1,13 +1,12 @@
 bool gate_up_enabled() {
-    const char *s=kunlun::execution_option("GGML_KUNLUN_Q4_GATE_UP_PAIR");
+    const char *s=kunlun::execution_option(kunlun::ExecutionOption::q4_gate_up_pair);
     return common_enabled() && (!s || !std::strcmp(s,"auto") || !std::strcmp(s,"1"));
 }
 bool gate_up_tensor(backend_context *c,const ggml_tensor *t) {
     if(!activation_candidate(c,t) || t->type!=GGML_TYPE_F32 || t->view_src || t->src[1]->view_src ||
        !ggml_is_contiguous(t) || ggml_nrows(t)!=1 || t->src[0]->type!=GGML_TYPE_Q4_0)return false;
     auto *b=buffer_of(t),*w=buffer_of(t->src[0]);auto *parts=(tensor_parts*)t->src[0]->extra;
-    const char * row=kunlun_default_on("GGML_KUNLUN_ROW_PAIR");
-    if(w && w->type->split && row && !std::strcmp(row,"1") && b && !b->type->split && b->type->id==c->id && w->type->id==c->id && parts && parts->common && parts->rows[0]>0 && parts->rows[1]>0) {
+    if(w && w->type->split && b && !b->type->split && b->type->id==c->id && w->type->id==c->id && parts && parts->common && parts->rows[0]>0 && parts->rows[1]>0) {
         for(int id=0;id<2;++id) {
             if(!parts->common_weight[id])return false;auto a=parts->common_weight[id]->info();
             if(!((a.k==4096 && a.n==5504 && a.np==5632) || (a.k==2048 && a.n==2816 && a.np==2816)))return false;
@@ -54,10 +53,8 @@ struct GateUpGraphScope {
         K200_DIAG_SCOPE(pair_diag,"op.matmul","q4_pair",a->src[0]->name);
         auto *b=at->second,*x=a->src[1];int id=c->id,k=(int)x->ne[0];
         if(buffer_of(a->src[0])->type->split) {
-            const char * mode=kunlun_default_on("GGML_KUNLUN_ROW_GLU");auto * glu=glu_plan[a];
-            const char * absmax=kunlun::execution_option("GGML_KUNLUN_SWIGLU_ABSMAX");
-            bool fuse=mode && !std::strcmp(mode,"1") && (!absmax || std::strcmp(absmax,"1")) &&
-                glu->type==GGML_TYPE_F32 && ggml_nrows(glu)==1 && !*glu_reason(glu);
+            auto * glu=glu_plan[a];
+            bool fuse=glu->type==GGML_TYPE_F32 && ggml_nrows(glu)==1 && !*glu_reason(glu);
             auto * out=buffer_of(glu);fuse=fuse && out && !out->type->split && out->type->id==c->id;
             bool ok=row_gate_pair(c,a,b,fuse?glu:nullptr);if(ok && fuse)extra_skip=2;return ok;
         }
@@ -86,7 +83,7 @@ struct GateUpGraphScope {
         }
         if(share.enabled){activation_end(c,a);activation_end(c,b);}
         common_paths[id][0]+=2;common_m[id][1]+=2;
-        const char *phase=std::getenv("K200_PROFILE_PHASE");common_phase[id][phase?phase:"other"][0]+=2;
+        const char *phase=kunlun::execution_option(kunlun::ExecutionOption::profile_phase);common_phase[id][phase?phase:"other"][0]+=2;
         ++c->pair_calls;return true;
     }
 };

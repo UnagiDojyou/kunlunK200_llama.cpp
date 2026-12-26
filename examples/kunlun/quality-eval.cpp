@@ -68,13 +68,13 @@ struct Reference {
 };
 
 int main(int argc,char **argv) {
-    if(argc<6){std::fprintf(stderr,"usage: model tokenize text count ids | model cpu|none|layer|row ids ctx dump|- [reference|-] [reference2|-]\n");return 2;}
+    if(argc<6){std::fprintf(stderr,"usage: model tokenize text count ids | model cpu|none|layer|row|tensor ids ctx dump|- [reference|-] [reference2|-]\n");return 2;}
     bool tokenize=!std::strcmp(argv[2],"tokenize"),cpu=tokenize || !std::strcmp(argv[2],"cpu");
-    if(!cpu && std::strcmp(argv[2],"none") && std::strcmp(argv[2],"layer") && std::strcmp(argv[2],"row"))return 2;
+    if(!cpu && std::strcmp(argv[2],"none") && std::strcmp(argv[2],"layer") && std::strcmp(argv[2],"row") && std::strcmp(argv[2],"tensor"))return 2;
     llama_backend_init();ggml_backend_dev_t devices[3]={nullptr,nullptr,nullptr};
     if(!cpu){devices[0]=ggml_backend_dev_by_name("KUNLUN0");if(std::strcmp(argv[2],"none"))devices[1]=ggml_backend_dev_by_name("KUNLUN1");if(!devices[0])return 1;}
     float split[2]={1,1};auto mp=llama_model_default_params();mp.vocab_only=tokenize;mp.devices=devices;mp.n_gpu_layers=cpu?0:99;mp.tensor_split=split;
-    mp.split_mode=!std::strcmp(argv[2],"row")?LLAMA_SPLIT_MODE_ROW:!std::strcmp(argv[2],"layer")?LLAMA_SPLIT_MODE_LAYER:LLAMA_SPLIT_MODE_NONE;
+    mp.split_mode=!std::strcmp(argv[2],"tensor")?LLAMA_SPLIT_MODE_TENSOR:!std::strcmp(argv[2],"row")?LLAMA_SPLIT_MODE_ROW:!std::strcmp(argv[2],"layer")?LLAMA_SPLIT_MODE_LAYER:LLAMA_SPLIT_MODE_NONE;
     auto *model=llama_model_load_from_file(argv[1],mp);if(!model)return 1;auto *vocab=llama_model_get_vocab(model);int nv=llama_vocab_n_tokens(vocab);
     std::vector<llama_token> ids;
     if(tokenize){
@@ -92,26 +92,34 @@ int main(int argc,char **argv) {
     int ctx_size=std::atoi(argv[4]);if(ctx_size<32 || ctx_size>1024 || ids.size()<(size_t)ctx_size || ids.size()%ctx_size)return 2;
     int scored=ids.size()/ctx_size*(ctx_size-1);
     auto cp=llama_context_default_params();int batch_size=8;
-    if(const char *setting=std::getenv("K200_QUALITY_BATCH")) {
+    if(const char *setting=std::getenv("K200_TEST_QUALITY_BATCH")) {
         char *end=nullptr;long value=std::strtol(setting,&end,10);
         if(end==setting || *end || value<1 || value>ctx_size)return 2;
         batch_size=value;
     }
-    int stride=setting("K200_QUALITY_SAMPLE_STRIDE",1,1,1024);
-    cp.n_ctx=setting("K200_QUALITY_CONTEXT",ctx_size,ctx_size,32768);cp.n_batch=batch_size;cp.n_ubatch=setting("K200_QUALITY_UBATCH",batch_size,1,batch_size);cp.n_threads=6;cp.n_threads_batch=6;
-    cp.offload_kqv=std::getenv("GGML_KUNLUN_CPU_KV")==nullptr;cp.flash_attn_type=(std::getenv("K200_FLASH")&&!std::strcmp(std::getenv("K200_FLASH"),"1"))?LLAMA_FLASH_ATTN_TYPE_ENABLED:LLAMA_FLASH_ATTN_TYPE_DISABLED;
+    int stride=setting("K200_TEST_QUALITY_SAMPLE_STRIDE",1,1,1024);
+    cp.n_ctx=setting("K200_TEST_QUALITY_CONTEXT",ctx_size,ctx_size,32768);cp.n_batch=batch_size;cp.n_ubatch=setting("K200_TEST_QUALITY_UBATCH",batch_size,1,batch_size);cp.n_threads=6;cp.n_threads_batch=6;
+    cp.offload_kqv=std::getenv("K200_TEST_CPU_KV")==nullptr;cp.flash_attn_type=(std::getenv("K200_TEST_FLASH")&&!std::strcmp(std::getenv("K200_TEST_FLASH"),"1"))?LLAMA_FLASH_ATTN_TYPE_ENABLED:LLAMA_FLASH_ATTN_TYPE_DISABLED;
     auto *ctx=llama_init_from_model(model,cp);if(!ctx)return 1;auto *batch=llama_batch_ext_init(ctx);
     Reference references[2];if(argc>6)references[0].open(argv[6],nv,scored,ctx_size,stride);if(argc>7)references[1].open(argv[7],nv,scored,ctx_size,stride);
     FILE *dump=nullptr;if(std::strcmp(argv[5],"-")){dump=std::fopen(argv[5],"wb");if(!dump)return 2;if(stride==1){int h[2]={nv,scored};if(std::fwrite(h,4,2,dump)!=2)return 2;}else{int h[6]={0x4b515331,1,nv,scored,ctx_size,stride};if(std::fwrite(h,4,6,dump)!=6)return 2;}}
     double nll=0;size_t count=0;
     std::vector<std::pair<std::string,std::string>> docs;
-    if(const char *path=std::getenv("K200_QUALITY_DOCS")){std::ifstream f(path);std::string id,category;while(f>>id>>category)docs.emplace_back(id,category);if(!f.eof() || docs.size()!=ids.size()/ctx_size)return 2;}
+    if(const char *path=std::getenv("K200_TEST_QUALITY_DOCS")){std::ifstream f(path);std::string id,category;while(f>>id>>category)docs.emplace_back(id,category);if(!f.eof() || docs.size()!=ids.size()/ctx_size)return 2;}
     for(size_t offset=0;offset<ids.size();offset+=ctx_size){
         double before_nll=nll;size_t before_count=count;
         if(offset)llama_memory_clear(llama_get_memory(ctx),true);
         for(int position=0;position<ctx_size-1;){
-            int nb=std::min(batch_size,ctx_size-1-position);llama_batch_ext_clear(batch);
-            for(int j=0;j<nb;++j){int i=llama_batch_ext_add_token(batch,0,ids[offset+position+j]);llama_pos p=position+j;llama_batch_ext_set_pos(batch,i,&p);llama_batch_ext_set_output_logits(batch,i,true);}
+            const int remaining = ctx_size - position;
+            const int nb = std::min(batch_size, remaining - 1);
+            // TP accepts M=1/128/256/512. Include the final input token when
+            // it completes a supported tile. Causal masking keeps earlier
+            // logits independent of it. Never score or dump its output.
+            const bool complete_tile = mp.split_mode == LLAMA_SPLIT_MODE_TENSOR &&
+                    remaining <= batch_size && (remaining == 128 || remaining == 256 || remaining == 512);
+            const int inputs = complete_tile ? remaining : nb;
+            llama_batch_ext_clear(batch);
+            for(int j=0;j<inputs;++j){int i=llama_batch_ext_add_token(batch,0,ids[offset+position+j]);llama_pos p=position+j;llama_batch_ext_set_pos(batch,i,&p);llama_batch_ext_set_output_logits(batch,i,true);}
             if(llama_process(ctx,LLAMA_PROCESS_TYPE_DECODE,batch))return 1;
             for(int j=0;j<nb;++j){
                 const float *logits=llama_get_logits_ith(ctx,j);if(!logits)return 1;

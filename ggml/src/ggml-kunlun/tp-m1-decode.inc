@@ -620,8 +620,7 @@ static void tp_m1_try_compile_group(TPGroupExecutor * g, TPPreflightGroup & entr
         }
         plan.layer_idx = tp_m1_layer_index(g, plan.k_cache_t[0]->data, plan.v_cache_t[0]->data);
         if (plan.layer_idx < 0 || plan.layer_idx >= 64) return;
-        const char * qkv1_env = kunlun::execution_option("KUNLUN_TP_QKV1");
-        if (!qkv1_env || std::strcmp(qkv1_env, "0") != 0) {
+        {
             for (int d = 0; d < 2; ++d) {
                 kunlun::m1_prepare_qkv1_tp(g->m1[d], d, plan.layer_idx, plan.wq[d], plan.wk[d], plan.wv[d]);
             }
@@ -685,8 +684,6 @@ static void tp_m1_try_compile_group(TPGroupExecutor * g, TPPreflightGroup & entr
             if (!parts->q6 || !parts->q6_weight[d] || parts->q6_weight[d]->data() != packed->data) return;
             plan.w_out[d] = parts->q6_weight[d].get();
         }
-        const char * lm_lf_env = kunlun::execution_option("KUNLUN_TP_LMHEAD_LF");
-        if (lm_lf_env && std::strcmp(lm_lf_env, "0") == 0) return;
         for (int d = 0; d < 2; ++d) {
             kunlun::m1_prepare_tp_lmhead(g->m1[d], d, *plan.w_out[d]);
         }
@@ -865,11 +862,8 @@ static bool tp_pp_try_execute_full_graph(
     ggml_cgraph ** graphs1,
     size_t n_subgraphs)
 {
-    static const bool pp_full_on = []() {
-        const char * e = kunlun::execution_option("KUNLUN_TP_PP_FULL");
-        return !e || std::strcmp(e, "0") != 0;
-    }();
-    const bool dbg = kunlun::execution_option("KUNLUN_TP_PP_DEBUG") != nullptr;
+    static const bool pp_full_on = true;
+    const bool dbg = (kunlun::device_config().trace >= 2);
     auto fail = [&](const char * why, int info = 0) -> bool {
         if (dbg) std::fprintf(stderr, "[TP_PP_FULL decline] %s (%d)\n", why, info);
         return false;
@@ -1163,7 +1157,7 @@ static bool tp_pp_try_execute_full_graph(
     }
 
     // One-time host validation on PD0: zero-D2H via H2D snoop cache, exact D2H fallback on miss!
-    const bool pp_prof = kunlun::execution_option("KUNLUN_TP_PP_PROF") && std::strcmp(kunlun::execution_option("KUNLUN_TP_PP_PROF"), "0") != 0;
+    const bool pp_prof = (kunlun::device_config().trace >= 2);
     auto pp_now = []() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
     double t_pp0 = pp_prof ? pp_now() : 0.0;
     int32_t out_row = M - 1;
@@ -1355,8 +1349,6 @@ static ggml_status tp_compute_full_graph(
     uint64_t graph_generation)
 {
     (void)logical_graph;
-    const char * fg_env = kunlun::execution_option("KUNLUN_TP_FULLGRAPH");
-    if (fg_env && std::strcmp(fg_env, "0") == 0) return GGML_STATUS_ABORTED;
     auto * g = static_cast<TPGroupExecutor *>(comm_ctx);
     if (!g) return GGML_STATUS_ABORTED;
     ggml_kunlun::ConfigScope bind(g->contexts[0]->config);
@@ -1434,13 +1426,13 @@ static ggml_status tp_compute_full_graph(
     g->m1_pos_host = pos_val;
     g->m1_kv_slot_host = k_slot;
 
-    const bool prof = (kunlun::execution_option("TP_FG_PROF") != nullptr);
+    const bool prof = ((kunlun::device_config().trace >= 2));
     static double fg_t[6]{}; static int fg_n = 0;
     struct FgDump {
         ~FgDump() {
-            if (kunlun::execution_option("TP_FG_PROF") && fg_n > 0) {
+            if ((kunlun::device_config().trace >= 2) && fg_n > 0) {
                 std::fprintf(stderr,
-                    "[TP_FG_PROF n=%d] embd=%.3fms attn=%.3fms (%.1fus/L) ffn=%.3fms (%.1fus/L) ar=%.3fms (%.1fus/call) lm=%.3fms tot=%.3fms (%.2f tok/s)\n",
+                    "[TP FG timing n=%d] embd=%.3fms attn=%.3fms (%.1fus/L) ffn=%.3fms (%.1fus/L) ar=%.3fms (%.1fus/call) lm=%.3fms tot=%.3fms (%.2f tok/s)\n",
                     fg_n, fg_t[0]/fg_n, fg_t[1]/fg_n, fg_t[1]*1000.0/(fg_n*32.0),
                     fg_t[2]/fg_n, fg_t[2]*1000.0/(fg_n*32.0),
                     fg_t[3]/fg_n, fg_t[3]*1000.0/(fg_n*64.0),
@@ -1473,13 +1465,13 @@ static ggml_status tp_compute_full_graph(
 
     // 4. Single persistent 32-layer + LMHead loop across PD0 (main) and PD1 (pd1_worker)
     //    with L3 SRAM residual ping-pong, lock-free atomic spin barriers, and overlapped launch || P2P!
-    static const bool use_l3_res = []() { const char * e = kunlun::execution_option("KUNLUN_TP_L3_RES"); return !e || std::strcmp(e, "0") != 0; }();
-    static const bool use_l3_nw  = []() { const char * e = kunlun::execution_option("KUNLUN_TP_L3_NW"); return !e || std::strcmp(e, "0") != 0; }();
-    static const bool env_qkv1     = []() { const char * e = kunlun::execution_option("KUNLUN_TP_QKV1"); return !e || std::strcmp(e, "0") != 0; }();
-    static const bool env_ovl      = []() { const char * e = kunlun::execution_option("KUNLUN_TP_OVL_P2P"); return !e || std::strcmp(e, "0") != 0; }();
-    static const bool env_rfw      = []() { const char * e = kunlun::execution_option("KUNLUN_TP_RFW"); return !e || std::strcmp(e, "0") != 0; }();
-    static const bool env_rfw_long = []() { const char * e = kunlun::execution_option("KUNLUN_TP_RFW_LONG"); return !e || std::strcmp(e, "0") != 0; }();
-    static const bool env_push_p2p = []() { const char * e = kunlun::execution_option("KUNLUN_TP_PUSH_P2P"); return !e || std::strcmp(e, "0") != 0; }();
+    static const bool use_l3_res = true;
+    static const bool use_l3_nw  = true;
+    static const bool env_qkv1     = true;
+    static const bool env_ovl      = true;
+    static const bool env_rfw      = true;
+    static const bool env_rfw_long = true;
+    static const bool env_push_p2p = true;
     const int ovl_max_pos = env_rfw_long ? 2048 : 128;
     const bool use_ovl = env_qkv1 && env_ovl && env_rfw && (pos_val >= 0 && pos_val < ovl_max_pos);
     const size_t n_layers = (fp.n_subgraphs - 1) / 2;

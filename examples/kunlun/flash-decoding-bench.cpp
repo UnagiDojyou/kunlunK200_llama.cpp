@@ -1,3 +1,4 @@
+#include "experiment.h"
 #include <kunlun/k200.h>
 #include "llama.h"
 #include "ggml-backend.h"
@@ -41,7 +42,7 @@ struct OpTrace {
 static bool trace_op(ggml_tensor * node,bool ask,void * opaque) {
     auto & trace=*static_cast<OpTrace *>(opaque);
     if(ask) {
-        if(std::getenv("K200_TRACE_LAYOUT") && (node->op==GGML_OP_MUL_MAT || node->op==GGML_OP_SOFT_MAX || node->op==GGML_OP_ROPE || node->op==GGML_OP_CONT)) {
+        if(std::getenv("K200_TEST_TRACE_LAYOUT") && (node->op==GGML_OP_MUL_MAT || node->op==GGML_OP_SOFT_MAX || node->op==GGML_OP_ROPE || node->op==GGML_OP_CONT)) {
             static std::map<std::string,bool> seen;
             std::string key=std::string(node->name)+":"+std::to_string(node->ne[1]);
             if(!seen[key] && (std::strstr(node->name,"-0") || node->op==GGML_OP_SOFT_MAX)) {
@@ -57,13 +58,13 @@ static bool trace_op(ggml_tensor * node,bool ask,void * opaque) {
         trace.start=Clock::now();return true;
     }
     double ms=elapsed(trace.start);
-    const char *phase=std::getenv("K200_PROFILE_PHASE");
+    const char *phase=std::getenv("K200_TEST_PROFILE_PHASE");
     std::string key=std::string(phase?phase:"other")+"|"+ggml_op_name(node->op)+"|"+
         (node->buffer?ggml_backend_buffer_name(node->buffer):"view")+"|"+
         (node->src[0]?ggml_type_name(node->src[0]->type):"none")+"|"+
         std::to_string(node->ne[0])+"x"+std::to_string(node->ne[1]);
-    if(const char *dir=std::getenv("K200_CAPTURE_GLU")) {
-        int layer=std::getenv("K200_CAPTURE_LAYER")?std::atoi(std::getenv("K200_CAPTURE_LAYER")):0;
+    if(const char *dir=std::getenv("K200_TEST_CAPTURE_GLU")) {
+        int layer=std::getenv("K200_TEST_CAPTURE_LAYER")?std::atoi(std::getenv("K200_TEST_CAPTURE_LAYER")):0;
         bool chosen=false;
         for(const char *prefix:{"ffn_norm","ffn_gate","ffn_up","ffn_swiglu","ffn_down","ffn_out","l_out"})
             chosen=chosen || (layer<0?std::string(node->name).find(std::string(prefix)+"-")==0:std::string(node->name)==std::string(prefix)+"-"+std::to_string(layer));
@@ -86,27 +87,27 @@ static int smoke_run(int argc,char **argv) {
     ggml_backend_dev_t devices[3]={nullptr,nullptr,nullptr};
     if(!cpu){
         devices[0]=ggml_backend_dev_by_name(device?"KUNLUN1":"KUNLUN0");if(!devices[0])return 1;
-        if(std::strcmp(mode,"none") && !(std::getenv("K200_ROW_MAIN_ONLY") && !std::strcmp(mode,"row"))){
+        if(std::strcmp(mode,"none") && !(std::getenv("K200_TEST_ROW_MAIN_ONLY") && !std::strcmp(mode,"row"))){
             devices[1]=ggml_backend_dev_by_name("KUNLUN1");if(!devices[1])return 1;
         }
     }
     float split[2]={1,1};auto mp=llama_model_default_params();
     mp.devices=devices;mp.n_gpu_layers=cpu?0:99;mp.main_gpu=0;mp.tensor_split=split;
     mp.split_mode=!std::strcmp(mode,"row")?LLAMA_SPLIT_MODE_ROW:!std::strcmp(mode,"layer")?LLAMA_SPLIT_MODE_LAYER:LLAMA_SPLIT_MODE_NONE;
-    setenv("K200_PROFILE_PHASE","model",1);
+    setenv("K200_TEST_PROFILE_PHASE","model",1);
     start=Clock::now();auto *model=llama_model_load_from_file(argv[1],mp);if(!model)return 1;
     double model_ms=elapsed(start);auto cp=llama_context_default_params();
-    cp.n_ctx=setting("K200_CTX",256);cp.n_batch=setting("K200_BATCH",8);cp.n_ubatch=setting("K200_UBATCH",8);
-    cp.n_threads=6;cp.n_threads_batch=6;cp.offload_kqv=std::getenv("GGML_KUNLUN_CPU_KV")==nullptr;
-    cp.flash_attn_type=(std::getenv("K200_FLASH")&&!std::strcmp(std::getenv("K200_FLASH"),"1"))?LLAMA_FLASH_ATTN_TYPE_ENABLED:LLAMA_FLASH_ATTN_TYPE_DISABLED;cp.no_perf=false;
+    cp.n_ctx=setting("K200_TEST_CTX",256);cp.n_batch=setting("K200_TEST_BATCH",8);cp.n_ubatch=setting("K200_TEST_UBATCH",8);
+    cp.n_threads=6;cp.n_threads_batch=6;cp.offload_kqv=std::getenv("K200_TEST_CPU_KV")==nullptr;
+    cp.flash_attn_type=(std::getenv("K200_TEST_FLASH")&&!std::strcmp(std::getenv("K200_TEST_FLASH"),"1"))?LLAMA_FLASH_ATTN_TYPE_ENABLED:LLAMA_FLASH_ATTN_TYPE_DISABLED;cp.no_perf=false;
     OpTrace trace;
-    if(std::getenv("K200_TRACE_OPS")) { cp.cb_eval=trace_op;cp.cb_eval_user_data=&trace; }
-    setenv("K200_PROFILE_PHASE","context",1);
+    if(std::getenv("K200_TEST_TRACE_OPS")) { cp.cb_eval=trace_op;cp.cb_eval_user_data=&trace; }
+    setenv("K200_TEST_PROFILE_PHASE","context",1);
     start=Clock::now();auto *ctx=llama_init_from_model(model,cp);if(!ctx)return 1;
     double context_ms=elapsed(start);auto *vocab=llama_model_get_vocab(model);
     std::vector<llama_token>teacher,tokens;
-    if(const char *file=std::getenv("K200_TEACHER_FILE"))teacher=read_ids(file,vocab);
-    else if(const char *ids=std::getenv("GGML_KUNLUN_TEACHER_TOKENS")){
+    if(const char *file=std::getenv("K200_TEST_TEACHER_FILE"))teacher=read_ids(file,vocab);
+    else if(const char *ids=std::getenv("K200_TEST_TEACHER_TOKENS")){
         while(*ids){if(*ids==' ' || *ids==','){++ids;continue;}char *end=nullptr;long id=std::strtol(ids,&end,10);
             if(end==ids || id<0 || id>=llama_vocab_n_tokens(vocab))return 2;
             teacher.push_back(id);ids=end;
@@ -114,17 +115,17 @@ static int smoke_run(int argc,char **argv) {
     }
     if(!teacher.empty() && (int)teacher.size()<predict)return 2;
     std::string prompt="The capital of France is";
-    if(const char *file=std::getenv("K200_PROMPT_FILE")){
+    if(const char *file=std::getenv("K200_TEST_PROMPT_FILE")){
         std::ifstream in(file);if(!in)return 2;prompt.assign(std::istreambuf_iterator<char>(in),{});
     }
-    if(const char *file=std::getenv("K200_INPUT_IDS"))tokens=read_ids(file,vocab);
+    if(const char *file=std::getenv("K200_TEST_INPUT_IDS"))tokens=read_ids(file,vocab);
     else {
         int nt=-llama_tokenize(vocab,prompt.data(),prompt.size(),nullptr,0,true,true);if(nt<1)return 2;
         tokens.resize(nt);if(llama_tokenize(vocab,prompt.data(),prompt.size(),tokens.data(),nt,true,true)!=nt)return 2;
     }
     if(tokens.empty() || tokens.size()+predict-1>cp.n_ctx)return 2;
     std::fprintf(stderr,"K200INPUT");for(auto id:tokens)std::fprintf(stderr," %d",id);std::fprintf(stderr,"\n");
-    std::fprintf(stderr,"K200INIT backend_ms=%.3f model_ms=%.3f context_ms=%.3f ctx=%u batch=%u ubatch=%u prompt_tokens=%zu positions=%d teacher_forced=%d\n",backend_ms,model_ms,context_ms,cp.n_ctx,cp.n_batch,cp.n_ubatch,tokens.size(),predict,!teacher.empty() || std::getenv("K200_TEACHER_DIR"));
+    std::fprintf(stderr,"K200INIT backend_ms=%.3f model_ms=%.3f context_ms=%.3f ctx=%u batch=%u ubatch=%u prompt_tokens=%zu positions=%d teacher_forced=%d\n",backend_ms,model_ms,context_ms,cp.n_ctx,cp.n_batch,cp.n_ubatch,tokens.size(),predict,!teacher.empty() || std::getenv("K200_TEST_TEACHER_DIR"));
     auto *batch=llama_batch_ext_init(ctx);
     auto process=[&](const llama_token *ids,int count,int pos){
         llama_batch_ext_clear(batch);
@@ -139,15 +140,15 @@ static int smoke_run(int argc,char **argv) {
     // or additional wait is used inside process(). Rotate modes between trials.
     if(teacher.empty())return 2;
     const auto all_tokens=tokens;std::vector<size_t> lengths;
-    if(const char *raw=std::getenv("K200_PP_LENGTHS"))while(*raw){
+    if(const char *raw=std::getenv("K200_TEST_PP_LENGTHS"))while(*raw){
         if(*raw==','||*raw==' '){++raw;continue;}char *end=nullptr;long n=std::strtol(raw,&end,10);
         if(end==raw||n<1||(size_t)n>all_tokens.size())return 2;lengths.push_back(n);raw=end;
     }else lengths.push_back(all_tokens.size());
-    std::vector<std::string> modes;std::string raw=std::getenv("K200_FD_MODES")?std::getenv("K200_FD_MODES"):"off,on";
+    std::vector<std::string> modes;std::string raw=std::getenv("K200_TEST_FD_MODES")?std::getenv("K200_TEST_FD_MODES"):"off,on";
     for(size_t first=0;first<raw.size();){size_t end=raw.find(',',first);if(end==std::string::npos)end=raw.size();modes.push_back(raw.substr(first,end-first));first=end+1;}
-    int repeats=setting("K200_REPEATS",3),nv=llama_vocab_n_tokens(vocab);
+    int repeats=setting("K200_TEST_REPEATS",3),nv=llama_vocab_n_tokens(vocab);
     for(size_t length:lengths){
-        tokens.assign(all_tokens.begin(),all_tokens.begin()+length);llama_memory_clear(llama_get_memory(ctx),true);setenv("KUNLUN_FLASH_DECODING","off",1);
+        tokens.assign(all_tokens.begin(),all_tokens.begin()+length);llama_memory_clear(llama_get_memory(ctx),true);setenv("K200_TEST_FLASH_DECODING","off",1);
         float *logits=nullptr;double pp_ms=0;
         for(size_t pos=0;pos<tokens.size();){int count=std::min<size_t>(cp.n_batch,tokens.size()-pos);start=Clock::now();logits=process(tokens.data()+pos,count,pos);pp_ms+=elapsed(start);if(!logits)return 1;pos+=count;}
         std::vector<float> initial(logits,logits+nv);size_t bytes=llama_state_get_size(ctx);if(!bytes||bytes>size_t(4)*1024*1024*1024)return 1;
@@ -156,9 +157,9 @@ static int smoke_run(int argc,char **argv) {
         std::map<std::string,unsigned long long> checksums;
         for(int trial=-1;trial<repeats;++trial)for(size_t order=0;order<modes.size();++order){
             const auto &md=modes[(order+(trial+1))%modes.size()];std::string mode=md;size_t colon=md.find(':');
-            unsetenv("KUNLUN_FLASH_DECODING_CHUNKS");
-            if(colon!=std::string::npos){mode=md.substr(0,colon);setenv("KUNLUN_FLASH_DECODING_CHUNKS",md.substr(colon+1).c_str(),1);}
-            unsetenv("KUNLUN_FLASH_DECODING_FIXED_KEYS");if(mode=="fixed"||mode=="fixhead"){setenv("KUNLUN_FLASH_DECODING_FIXED_KEYS","1024",1);mode=mode=="fixhead"?"head":"on";}unsetenv("KUNLUN_FLASH_DECODING_WORK");if(mode=="head"){setenv("KUNLUN_FLASH_DECODING_WORK","head",1);mode="on";}if(mode!="on"&&mode!="off"&&mode!="auto")return 2;setenv("KUNLUN_FLASH_DECODING",mode.c_str(),1);
+            unsetenv("K200_TEST_FLASH_DECODING_CHUNKS");
+            if(colon!=std::string::npos){mode=md.substr(0,colon);setenv("K200_TEST_FLASH_DECODING_CHUNKS",md.substr(colon+1).c_str(),1);}
+            unsetenv("K200_TEST_FLASH_DECODING_FIXED_KEYS");if(mode=="fixed"||mode=="fixhead"){setenv("K200_TEST_FLASH_DECODING_FIXED_KEYS","1024",1);mode=mode=="fixhead"?"head":"on";}unsetenv("K200_TEST_FLASH_DECODING_WORK");if(mode=="head"){setenv("K200_TEST_FLASH_DECODING_WORK","head",1);mode="on";}if(mode!="on"&&mode!="off"&&mode!="auto")return 2;setenv("K200_TEST_FLASH_DECODING",mode.c_str(),1);
             llama_memory_clear(llama_get_memory(ctx),true); // Match fresh prefill padding in every mode.
             if(llama_state_set_data(ctx,state.data(),state.size())!=state.size())return 1;logits=initial.data();
             FILE *dump=nullptr;if(trial==0&&argc>4){std::string file=std::string(argv[4])+".p"+std::to_string(length)+"."+md;dump=std::fopen(file.c_str(),"wb");if(!dump)return 1;}
@@ -176,5 +177,5 @@ static int smoke_run(int argc,char **argv) {
     llama_batch_ext_free(batch);llama_free(ctx);llama_model_free(model);llama_backend_free();return 0;
 }
 int main(int argc,char **argv){
-    kunlun::OptionScope sweep([](const char * key) -> const char * { return std::getenv(key); });
+    kunlun::OptionScope sweep(k200_experiment);
 return smoke_run(argc,argv);}

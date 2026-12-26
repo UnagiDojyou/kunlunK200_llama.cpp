@@ -42,7 +42,7 @@ static bool trace_op(ggml_tensor * node,bool ask,void * opaque) {
     auto & trace=*static_cast<OpTrace *>(opaque);
     if(ask && !(node->flags & GGML_TENSOR_FLAG_COMPUTE))return false;
     if(ask) {
-        if(std::getenv("K200_TRACE_LAYOUT") && (node->op==GGML_OP_MUL_MAT || node->op==GGML_OP_SOFT_MAX || node->op==GGML_OP_ROPE || node->op==GGML_OP_CONT || node->op==GGML_OP_GET_ROWS || node->op==GGML_OP_SET_ROWS || node->op==GGML_OP_GLU)) {
+        if(std::getenv("K200_TEST_TRACE_LAYOUT") && (node->op==GGML_OP_MUL_MAT || node->op==GGML_OP_SOFT_MAX || node->op==GGML_OP_ROPE || node->op==GGML_OP_CONT || node->op==GGML_OP_GET_ROWS || node->op==GGML_OP_SET_ROWS || node->op==GGML_OP_GLU)) {
             static std::map<std::string,bool> seen;
             std::string key=std::string(node->name)+":"+std::to_string(node->ne[1]);
             if(!seen[key] && (std::strstr(node->name,"-0") || node->op==GGML_OP_SOFT_MAX || node->op==GGML_OP_GET_ROWS || !std::strcmp(node->name,"result_output"))) {
@@ -58,13 +58,13 @@ static bool trace_op(ggml_tensor * node,bool ask,void * opaque) {
         trace.start=Clock::now();return true;
     }
     double ms=elapsed(trace.start);
-    const char *phase=std::getenv("K200_PROFILE_PHASE");
+    const char *phase=std::getenv("K200_TEST_PROFILE_PHASE");
     std::string key=std::string(phase?phase:"other")+"|"+ggml_op_name(node->op)+"|"+
         (node->buffer?ggml_backend_buffer_name(node->buffer):"view")+"|"+
         (node->src[0]?ggml_type_name(node->src[0]->type):"none")+"|"+
         std::to_string(node->ne[0])+"x"+std::to_string(node->ne[1]);
-    if(const char *dir=std::getenv("K200_CAPTURE_GLU")) {
-        int layer=std::getenv("K200_CAPTURE_LAYER")?std::atoi(std::getenv("K200_CAPTURE_LAYER")):0;
+    if(const char *dir=std::getenv("K200_TEST_CAPTURE_GLU")) {
+        int layer=std::getenv("K200_TEST_CAPTURE_LAYER")?std::atoi(std::getenv("K200_TEST_CAPTURE_LAYER")):0;
         bool chosen=false;
         for(const char *prefix:{"ffn_norm","ffn_gate","ffn_up","ffn_swiglu","ffn_down","ffn_out","l_out"})
             chosen=chosen || (layer<0?std::string(node->name).find(std::string(prefix)+"-")==0:std::string(node->name)==std::string(prefix)+"-"+std::to_string(layer));
@@ -87,27 +87,27 @@ static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
     ggml_backend_dev_t devices[3]={nullptr,nullptr,nullptr};
     if(!cpu){
         devices[0]=ggml_backend_dev_by_name(device?"KUNLUN1":"KUNLUN0");if(!devices[0])return 1;
-        if(std::strcmp(mode,"none") && !(std::getenv("K200_ROW_MAIN_ONLY") && !std::strcmp(mode,"row"))){
+        if(std::strcmp(mode,"none") && !(std::getenv("K200_TEST_ROW_MAIN_ONLY") && !std::strcmp(mode,"row"))){
             devices[1]=ggml_backend_dev_by_name("KUNLUN1");if(!devices[1])return 1;
         }
     }
     float split[2]={1,1};auto mp=llama_model_default_params();
     mp.devices=devices;mp.n_gpu_layers=cpu?0:99;mp.main_gpu=0;mp.tensor_split=split;
     mp.split_mode=!std::strcmp(mode,"row")?LLAMA_SPLIT_MODE_ROW:!std::strcmp(mode,"layer")?LLAMA_SPLIT_MODE_LAYER:LLAMA_SPLIT_MODE_NONE;
-    setenv("K200_PROFILE_PHASE","model",1);
+    setenv("K200_TEST_PROFILE_PHASE","model",1);
     start=Clock::now();auto *model=llama_model_load_from_file(argv[1],mp);if(!model)return 1;
     double model_ms=elapsed(start);auto cp=llama_context_default_params();
-    cp.n_ctx=setting("K200_CTX",256);cp.n_batch=setting("K200_BATCH",8);cp.n_ubatch=setting("K200_UBATCH",8);
-    cp.n_threads=6;cp.n_threads_batch=6;cp.offload_kqv=std::getenv("GGML_KUNLUN_CPU_KV")==nullptr;
-    cp.flash_attn_type=(std::getenv("K200_FLASH")&&!std::strcmp(std::getenv("K200_FLASH"),"1"))?LLAMA_FLASH_ATTN_TYPE_ENABLED:LLAMA_FLASH_ATTN_TYPE_DISABLED;cp.no_perf=false;
+    cp.n_ctx=setting("K200_TEST_CTX",256);cp.n_batch=setting("K200_TEST_BATCH",8);cp.n_ubatch=setting("K200_TEST_UBATCH",8);
+    cp.n_threads=6;cp.n_threads_batch=6;cp.offload_kqv=std::getenv("K200_TEST_CPU_KV")==nullptr;
+    cp.flash_attn_type=(std::getenv("K200_TEST_FLASH")&&!std::strcmp(std::getenv("K200_TEST_FLASH"),"1"))?LLAMA_FLASH_ATTN_TYPE_ENABLED:LLAMA_FLASH_ATTN_TYPE_DISABLED;cp.no_perf=false;
     OpTrace trace;
-    if(std::getenv("K200_TRACE_OPS")) { cp.cb_eval=trace_op;cp.cb_eval_user_data=&trace; }
-    setenv("K200_PROFILE_PHASE","context",1);
+    if(std::getenv("K200_TEST_TRACE_OPS")) { cp.cb_eval=trace_op;cp.cb_eval_user_data=&trace; }
+    setenv("K200_TEST_PROFILE_PHASE","context",1);
     start=Clock::now();auto *ctx=llama_init_from_model(model,cp);if(!ctx)return 1;
     double context_ms=elapsed(start);auto *vocab=llama_model_get_vocab(model);
     std::vector<llama_token>teacher,tokens;
-    if(const char *file=std::getenv("K200_TEACHER_FILE"))teacher=read_ids(file,vocab);
-    else if(const char *ids=std::getenv("GGML_KUNLUN_TEACHER_TOKENS")){
+    if(const char *file=std::getenv("K200_TEST_TEACHER_FILE"))teacher=read_ids(file,vocab);
+    else if(const char *ids=std::getenv("K200_TEST_TEACHER_TOKENS")){
         while(*ids){if(*ids==' ' || *ids==','){++ids;continue;}char *end=nullptr;long id=std::strtol(ids,&end,10);
             if(end==ids || id<0 || id>=llama_vocab_n_tokens(vocab))return 2;
             teacher.push_back(id);ids=end;
@@ -116,10 +116,10 @@ static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
     if(!teacher.empty() && (int)teacher.size()<predict)return 2;
     struct Prompt {std::string id,path;};
     std::vector<Prompt> prompts{{"single",""}};
-    bool task_set=std::getenv("K200_TASK_MANIFEST")!=nullptr;
+    bool task_set=std::getenv("K200_TEST_TASK_MANIFEST")!=nullptr;
     if(task_set){
-        if(std::getenv("K200_INPUT_IDS") || std::getenv("K200_PP_LENGTHS") || !teacher.empty())return 2;
-        prompts.clear();std::ifstream input(std::getenv("K200_TASK_MANIFEST"));std::string id,path;
+        if(std::getenv("K200_TEST_INPUT_IDS") || std::getenv("K200_TEST_PP_LENGTHS") || !teacher.empty())return 2;
+        prompts.clear();std::ifstream input(std::getenv("K200_TEST_TASK_MANIFEST"));std::string id,path;
         while(input>>id>>path){if(id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=std::string::npos)return 2;prompts.push_back({id,path});}
         if(!input.eof() || prompts.empty())return 2;
     }
@@ -127,17 +127,17 @@ static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
     for(const auto &task:prompts) {
     if(task_set)std::fprintf(stderr,"K200CASE_BEGIN id=%s\n",task.id.c_str());
     std::string prompt="The capital of France is";
-    if(const char *file=task.path.empty()?std::getenv("K200_PROMPT_FILE"):task.path.c_str()){
+    if(const char *file=task.path.empty()?std::getenv("K200_TEST_PROMPT_FILE"):task.path.c_str()){
         std::ifstream in(file);if(!in)return 2;prompt.assign(std::istreambuf_iterator<char>(in),{});
     }
-    if(const char *file=std::getenv("K200_INPUT_IDS"))tokens=read_ids(file,vocab);
+    if(const char *file=std::getenv("K200_TEST_INPUT_IDS"))tokens=read_ids(file,vocab);
     else {
         int nt=-llama_tokenize(vocab,prompt.data(),prompt.size(),nullptr,0,true,true);if(nt<1)return 2;
         tokens.resize(nt);if(llama_tokenize(vocab,prompt.data(),prompt.size(),tokens.data(),nt,true,true)!=nt)return 2;
     }
     if(tokens.empty() || tokens.size()+predict-1>cp.n_ctx)return 2;
     std::fprintf(stderr,"K200INPUT");for(auto id:tokens)std::fprintf(stderr," %d",id);std::fprintf(stderr,"\n");
-    std::fprintf(stderr,"K200INIT backend_ms=%.3f model_ms=%.3f context_ms=%.3f ctx=%u batch=%u ubatch=%u prompt_tokens=%zu positions=%d teacher_forced=%d\n",backend_ms,model_ms,context_ms,cp.n_ctx,cp.n_batch,cp.n_ubatch,tokens.size(),predict,!teacher.empty() || std::getenv("K200_TEACHER_DIR"));
+    std::fprintf(stderr,"K200INIT backend_ms=%.3f model_ms=%.3f context_ms=%.3f ctx=%u batch=%u ubatch=%u prompt_tokens=%zu positions=%d teacher_forced=%d\n",backend_ms,model_ms,context_ms,cp.n_ctx,cp.n_batch,cp.n_ubatch,tokens.size(),predict,!teacher.empty() || std::getenv("K200_TEST_TEACHER_DIR"));
     auto process=[&](const llama_token *ids,int count,int pos){
         K200_DIAG_SCOPE(process_scope,"harness","process");
         llama_batch_ext_clear(batch);
@@ -146,10 +146,10 @@ static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
         { K200_DIAG_SCOPE(scope,"harness","llama_process");if(llama_process(ctx,LLAMA_PROCESS_TYPE_DECODE,batch))return (float *)nullptr; }
         K200_DIAG_SCOPE(scope,"harness","logits_get");return llama_get_logits_ith(ctx,-1);
     };
-    int repeats=setting("K200_REPEATS",1),warmup=std::getenv("K200_WARMUP") && std::strcmp(std::getenv("K200_WARMUP"),"0")!=0;
+    int repeats=setting("K200_TEST_REPEATS",1),warmup=std::getenv("K200_TEST_WARMUP") && std::strcmp(std::getenv("K200_TEST_WARMUP"),"0")!=0;
     const auto all_tokens=tokens;
     std::vector<size_t> lengths;
-    if(const char * raw=std::getenv("K200_PP_LENGTHS")) {
+    if(const char * raw=std::getenv("K200_TEST_PP_LENGTHS")) {
         while(*raw){if(*raw==' ' || *raw==','){++raw;continue;}char *end=nullptr;long v=std::strtol(raw,&end,10);
             if(end==raw || v<1 || (size_t)v>all_tokens.size())return 2;
             lengths.push_back(v);raw=end;
@@ -157,17 +157,17 @@ static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
     } else lengths.push_back(all_tokens.size());
     for(size_t length:lengths) {
     tokens.assign(all_tokens.begin(),all_tokens.begin()+length);
-    if(const char *dir=std::getenv("K200_TEACHER_DIR")) {
+    if(const char *dir=std::getenv("K200_TEST_TEACHER_DIR")) {
         std::string file=std::string(dir)+"/p"+std::to_string(length)+".ids";
         teacher=read_ids(file.c_str(),vocab);if((int)teacher.size()<predict)return 2;
     }
     for(int trial=-warmup;trial<repeats;++trial){
-        setenv("K200_PROFILE_PHASE","clear",1);
+        setenv("K200_TEST_PROFILE_PHASE","clear",1);
         llama_memory_clear(llama_get_memory(ctx),true);
         llama_perf_context_reset(ctx);
         rusage cpu_start{};getrusage(RUSAGE_SELF,&cpu_start);
         float *logits=nullptr;double pp_ms=0,tg_ms=0,first_ms=0;int decode_steps=0;
-        setenv("K200_PROFILE_PHASE",trial<0?"warmup.pp":"pp",1);
+        setenv("K200_TEST_PROFILE_PHASE",trial<0?"warmup.pp":"pp",1);
         for(size_t pos=0;pos<tokens.size();){
             int count=std::min<size_t>(cp.n_batch,tokens.size()-pos);
             start=Clock::now();logits=process(tokens.data()+pos,count,pos);double ms=elapsed(start);
@@ -176,8 +176,8 @@ static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
             pp_ms+=ms;pos+=count;
         }
         std::vector<float> state_logits;
-        if(std::getenv("K200_CHECK_STATE")) {
-            setenv("K200_PROFILE_PHASE","state_check",1);
+        if(std::getenv("K200_TEST_CHECK_STATE")) {
+            setenv("K200_TEST_PROFILE_PHASE","state_check",1);
             int nv=llama_vocab_n_tokens(vocab);state_logits.assign(logits,logits+nv);
             size_t bytes=llama_state_get_size(ctx);if(!bytes || bytes>size_t(4)*1024*1024*1024)return 1;
             std::vector<uint8_t> state(bytes);
@@ -191,9 +191,9 @@ static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
             logits=state_logits.data();
             std::fprintf(stderr,"K200STATE bytes=%zu next_token=%d restored_next_logits_bitwise=1\n",state.size(),next);
         }
-        setenv("K200_PROFILE_PHASE",trial<0?"warmup.tg":"tg",1);
+        setenv("K200_TEST_PROFILE_PHASE",trial<0?"warmup.tg":"tg",1);
         FILE *dump=nullptr;
-        if(argc>4 && trial>=0 && !std::getenv("K200_NO_DUMP")){
+        if(argc>4 && trial>=0 && !std::getenv("K200_TEST_NO_DUMP")){
             std::string file=argv[4];if(lengths.size()>1)file+=".p"+std::to_string(length);if(trial)file+="."+std::to_string(trial);
             dump=std::fopen(file.c_str(),"wb");if(!dump)return 1;
         }
@@ -207,7 +207,7 @@ static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
             generated.push_back(best);
             if(trial>=0){std::vector<char>piece(4096);int size=llama_token_to_piece(vocab,best,piece.data(),piece.size(),0,true);if(size<0)return 1;std::fwrite(piece.data(),1,size,stdout);}
             }
-            if(teacher.empty() && llama_vocab_is_eog(vocab,best) && !std::getenv("K200_IGNORE_EOS"))break;
+            if(teacher.empty() && llama_vocab_is_eog(vocab,best) && !std::getenv("K200_TEST_IGNORE_EOS"))break;
             if(i+1==predict)break;
             llama_token next=teacher.empty()?best:teacher[i];
             start=Clock::now();logits=process(&next,1,tokens.size()+i);tg_ms+=elapsed(start);++decode_steps;
@@ -238,7 +238,7 @@ static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
     rusage memory{};getrusage(RUSAGE_SELF,&memory);std::fprintf(stderr,"K200RSS peak_kib=%ld\n",memory.ru_maxrss);
 
     // Explicit lifecycle regression only; outside normal performance regions.
-    if(std::getenv("K200_CHECK_KV_MUTATIONS")) {
+    if(std::getenv("K200_TEST_CHECK_KV_MUTATIONS")) {
         auto mem=llama_get_memory(ctx);int nv=llama_vocab_n_tokens(vocab);
         size_t bytes=llama_state_get_size(ctx);std::vector<uint8_t> state(bytes);
         size_t saved=llama_state_get_data(ctx,state.data(),state.size());if(!saved||saved>state.size())return 1;state.resize(saved);
@@ -248,7 +248,7 @@ static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
         if(!llama_memory_seq_rm(mem,0,end,-1)||!step("overwrite",end,42))return 1;
         int begin=end-7;if(begin<0)return 1;if(!llama_memory_seq_rm(mem,0,begin,-1))return 1;
         for(int j=0;j<8;++j)if(!step("rollback-reuse",begin+j,43+j))return 1;
-        if(std::getenv("K200_CHECK_KV_SHIFT")) {
+        if(std::getenv("K200_TEST_CHECK_KV_SHIFT")) {
             if(!llama_memory_can_shift(mem)||!llama_memory_seq_rm(mem,0,0,32))return 1;
             llama_memory_seq_add(mem,0,32,-1,-32);if(!step("context-shift",end-31,91))return 1;
         }else std::fprintf(stderr,"KV_LIFECYCLE_SKIP case=context-shift reason=baseline-F16-inplace-RoPE-unsupported\n");
@@ -260,7 +260,7 @@ static int smoke_run(int argc,char **argv,bool shared_runtime=false) {
 
     if(task_set)std::fprintf(stderr,"K200CASE_END id=%s\n",task.id.c_str());
     } // prompt set; each trial above clears KV before PP
-    setenv("K200_PROFILE_PHASE","cleanup",1);
+    setenv("K200_TEST_PROFILE_PHASE","cleanup",1);
     llama_batch_ext_free(batch);llama_free(ctx);llama_model_free(model);if (!shared_runtime) llama_backend_free();
     return 0;
 }
@@ -275,7 +275,8 @@ static int reload_pair(char ** argv, bool first_w8) {
     for (bool w8 : {first_w8, !first_w8}) {
         ggml_kunlun::Config config;
         config.weights = kunlun::WeightConfig{};
-        config.weights.pp_w8 = w8;
+        config.weights.profile = w8 ? kunlun::WeightProfile::w8 : kunlun::WeightProfile::v7;
+        config.trace = ggml_kunlun::Config::defaults().trace;
         ggml_kunlun::ConfigScope scope(config);
         std::string path = std::string(argv[4]) + (w8 ? ".w8" : ".v7");
         char mode[] = "none";
@@ -291,10 +292,13 @@ static int reload_pair(char ** argv, bool first_w8) {
 
 int main(int argc,char **argv) {
 #ifdef KUNLUN_CONFIG_TESTS
+    kunlun::OptionScope phase([](kunlun::ExecutionOption key) -> const char * {
+        return key == kunlun::ExecutionOption::profile_phase ? std::getenv("K200_TEST_PROFILE_PHASE") : nullptr;
+    });
     if (argc == 5 && !std::strcmp(argv[2],"w8-v7")) return reload_pair(argv,true);
     if (argc == 5 && !std::strcmp(argv[2],"v7-w8")) return reload_pair(argv,false);
 #endif
-    int reloads=setting("K200_MODEL_RELOADS",1);
+    int reloads=setting("K200_TEST_MODEL_RELOADS",1);
     for(int i=0;i<reloads;++i) {
         std::fprintf(stderr,"K200RELOAD index=%d\n",i);
         int rc=smoke_run(argc,argv);if(rc)return rc;

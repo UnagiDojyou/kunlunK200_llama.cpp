@@ -1,3 +1,4 @@
+#include "config.h"
 #include "ggml.h"
 #include "ggml-alloc.h"
 #include "ggml-backend.h"
@@ -132,7 +133,7 @@ static void reduction(ggml_backend_reg_t reg) {
     }
     free_comm(comm);for(auto b:backends)ggml_backend_free(b);
 }
-static void graph_case(ggml_backend_t meta,int rows) {
+static void graph_case(ggml_backend_t meta,int rows, bool check_tp) {
     auto * c=context();auto * w=ggml_new_tensor_2d(c,GGML_TYPE_F32,64,4096);ggml_set_name(w,"weight");
     auto * x=ggml_new_tensor_2d(c,GGML_TYPE_F32,64,rows);ggml_set_name(x,"input");
     auto * bias=ggml_new_tensor_2d(c,GGML_TYPE_F32,4096,rows);ggml_set_name(bias,"bias");
@@ -154,7 +155,7 @@ static void graph_case(ggml_backend_t meta,int rows) {
     if(rows==1) {
         auto reg=ggml_backend_kunlun_reg();
         auto hook=(ggml_backend_meta_compute_group_t)ggml_backend_reg_get_proc_address(reg,"ggml_backend_meta_compute_group");
-        if(hook && std::strcmp(std::getenv("GGML_KUNLUN_TENSOR_PARALLEL"),"0")) {
+        if(hook && check_tp) {
             ggml_backend_t bs[2]={ggml_backend_dev_init(ggml_backend_dev_by_name("KUNLUN0"),nullptr),ggml_backend_dev_init(ggml_backend_dev_by_name("KUNLUN1"),nullptr)};
             auto init=(ggml_backend_comm_init_t)ggml_backend_reg_get_proc_address(reg,"ggml_backend_comm_init");
             auto fini=(ggml_backend_comm_free_t)ggml_backend_reg_get_proc_address(reg,"ggml_backend_comm_free");
@@ -233,7 +234,9 @@ static void n_split_graph(ggml_backend_t meta) {
 }
 int main(int argc,char ** argv) {
     bool generic=argc>1 && !std::strcmp(argv[1],"--generic");
-    setenv("GGML_KUNLUN_TENSOR_PARALLEL",generic?"0":"1",1);
+    ggml_kunlun::Config config;
+    config.backend.tp = !generic;
+    ggml_kunlun::ConfigScope scope(config);
     auto reg=ggml_backend_kunlun_reg();REQUIRE(ggml_backend_reg_dev_count(reg)==2);
     ggml_backend_dev_t devs[2]={ggml_backend_reg_dev_get(reg,0),ggml_backend_reg_dev_get(reg,1)};
     auto meta_dev=ggml_backend_meta_device(devs,2,policy,nullptr);REQUIRE(meta_dev);
@@ -241,7 +244,7 @@ int main(int argc,char ** argv) {
     auto meta=ggml_backend_dev_init(meta_dev,nullptr);REQUIRE(meta);
     placement(meta);view_case(meta);
     if(!generic)reduction(reg);
-    graph_case(meta,1);graph_case(meta,128);
+    graph_case(meta,1,!generic);graph_case(meta,128,!generic);
     n_split_graph(meta);
     if(!generic)row_ops(meta);
     ggml_backend_free(meta);

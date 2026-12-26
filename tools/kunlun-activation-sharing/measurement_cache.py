@@ -18,7 +18,7 @@ def fingerprint(command,environment):
  for value in ([preload] if Path(preload).is_file() else preload.replace(':',' ').split()):
   p=Path(value)
   if p.is_file():files.add(p.resolve())
- for key in ['K200_INPUT_IDS','K200_TEACHER_FILE','K200_PROMPT_FILE']:
+ for key in ['K200_TEST_INPUT_IDS','K200_TEST_TEACHER_FILE','K200_TEST_PROMPT_FILE']:
   value=environment.get(key)
   if value and Path(value).is_file():files.add(Path(value).resolve())
  dependencies={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(files)}

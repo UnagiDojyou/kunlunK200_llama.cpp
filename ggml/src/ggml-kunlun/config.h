@@ -11,9 +11,13 @@ struct BackendConfig {
     static __attribute__((visibility("default"))) BackendConfig parse(ggml_kunlun_reader read);
 };
 
-struct Config {
-    kunlun::WeightConfig weights = kunlun::default_weights();
-    BackendConfig backend = BackendConfig::parse(kunlun::process_option);
+struct __attribute__((visibility("default"))) Config {
+    kunlun::WeightConfig weights;
+    BackendConfig backend;
+    int trace = 0;
+    std::string error;
+    static Config parse(ggml_kunlun_reader read);
+    static const Config & defaults();
 };
 
 // Test/bench override. Nested scopes restore their caller, even on load failure.

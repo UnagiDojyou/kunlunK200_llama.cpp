@@ -39,6 +39,12 @@ static std::vector<float> evaluate(ggml_backend_dev_t dev,ggml_type type,int w,i
     ggml_backend_buffer_free(buffer);ggml_free(ctx);ggml_backend_free(backend);return out;
 }
 int main(int argc,char **argv) {
+#ifdef KUNLUN_CONFIG_TESTS
+    // The strict FP32 reference exercises the CL kernel.
+    kunlun::OptionScope precision([](kunlun::ExecutionOption key) -> const char * {
+        return key == kunlun::ExecutionOption::xdnn_swiglu ? "0" : nullptr;
+    });
+#endif
     int pd=argc>1?std::atoi(argv[1]):0;GGML_ASSERT(pd==0 || pd==1);
     ggml_backend_load_all();char name[32];std::snprintf(name,sizeof(name),"KUNLUN%d",pd);
     auto *gpu=ggml_backend_dev_by_name(name),*cpu=ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);GGML_ASSERT(gpu && cpu);

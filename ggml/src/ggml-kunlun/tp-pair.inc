@@ -1,6 +1,5 @@
 int tp_pair_execute(TPGroupExecutor * g,ggml_tensor ** a,ggml_tensor ** b) {
-    const char * flag=kunlun_default_on("GGML_KUNLUN_TP_PAIR");
-    if(!tp_ffn_enabled() || !flag || std::strcmp(flag,"1"))return 0;
+    if(!tp_ffn_enabled())return 0;
     for(int d=0;d<2;++d)if(!tp_q4_tensor(a[d],d) || !tp_q4_tensor(b[d],d) ||
         a[d]->src[0]->ne[0]!=4096 || a[d]->src[0]->ne[1]!=5504 || b[d]->src[0]->ne[1]!=5504 || a[d]->ne[1]!=1 || b[d]->ne[1]!=1 ||
         a[d]->src[1]!=b[d]->src[1] || a[d]->src[0]==b[d]->src[0])return 0;
@@ -63,9 +62,6 @@ bool tp_gate_glu_execute(TPGroupExecutor * g,ggml_cgraph ** graphs,
         ggml_tensor *inputs[]={mm[0][0]->src[1],mm[0][1]->src[1]};
         if(tp_pp_run(g,glu,inputs,weights[swap[0]],weights[!swap[0]]))return true;
     }
-    const char * pair_flag=kunlun_default_on("GGML_KUNLUN_TP_PAIR");
-    // Keep the same GEMV dispatch as the ordinary group, including Pair declines.
-    if (rows==1 && (!pair_flag || std::strcmp(pair_flag,"1")!=0)) return false;
     const size_t bytes=(size_t)rows*physical*sizeof(float);
     void * padded[2][2]{};
     bool fused_post=false;
@@ -73,10 +69,8 @@ bool tp_gate_glu_execute(TPGroupExecutor * g,ggml_cgraph ** graphs,
     K200_DIAG_SCOPE(gate_scope,"tp.node","MUL_MAT",mm[0][0]->src[0]->name);
     if (!tp_prepare_inputs(g,mm[0])) return false;
     const auto begin=tp_now();
-    const char * post=kunlun_default_on("GGML_KUNLUN_TP_PAIR_SUM_GLU");
     const int observable=GGML_TENSOR_FLAG_OUTPUT | GGML_TENSOR_FLAG_NO_FUSION;
-    if (rows==1 && post && std::strcmp(post,"1")==0 &&
-            !((desc[i].logical->flags | desc[i+1].logical->flags) & observable)) {
+    if (rows==1 && !((desc[i].logical->flags | desc[i+1].logical->flags) & observable)) {
         bool submitted[2]{};
         for (int d=0;d<2;++d) {
             K200_DIAG_SCOPE(submit_diag,"tp.stage","submit-pair-sum-glu",mm[0][0]->src[0]->name,0,d);

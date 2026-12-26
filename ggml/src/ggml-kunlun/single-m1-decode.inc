@@ -50,8 +50,7 @@ struct SingleM1GraphPlan {
 static bool single_m1_enabled() { return current().backend.fast_m1; }
 
 static bool single_m1_debug() {
-    const char * s = kunlun::execution_option("KUNLUN_1PD_M1_DEBUG");
-    return s && std::strcmp(s, "0") != 0;
+    return kunlun::device_config().trace >= 2;
 }
 
 static bool single_m1_meta_op(const ggml_tensor * t) {

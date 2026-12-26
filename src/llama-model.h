@@ -853,6 +853,7 @@ struct llama_model {
 
     // statically allocated context for assigning
     struct llama_meta_device_get_split_state_userdata get_split_state_ud;
+    std::shared_ptr<void> kunlun_config; // Immutable model snapshot, shared by its contexts.
 
     int64_t t_load_us  = 0;
     int64_t t_start_us = 0;

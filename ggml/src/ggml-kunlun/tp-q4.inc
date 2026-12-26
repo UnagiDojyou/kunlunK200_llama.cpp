@@ -1,8 +1,8 @@
 uint64_t tp_now(){return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 void tp_record(TPGroupExecutor * g,ggml_kunlun_tp_phase phase,uint64_t begin){auto & p=g->contexts[0]->tp_profile;p.ns[phase]+=tp_now()-begin;++p.calls[phase];}
-bool tp_serial() { const char * s=kunlun::execution_option("GGML_KUNLUN_TP_SERIAL");return s && !std::strcmp(s,"1"); }
+constexpr bool tp_serial() { return false; }
 bool tp_ffn_enabled() {
-    const char * s=option("GGML_KUNLUN_TP_FFN");return tp_enabled() && s && !std::strcmp(s,"1");
+    return tp_enabled() && current().backend.tp_ffn;
 }
 bool tp_q4_binding(const ggml_tensor * w,int d) {
     auto * b=buffer_of(w);auto * p=(tensor_parts *)w->extra;
@@ -16,8 +16,7 @@ bool tp_q4_tensor(const ggml_tensor * t,int d) {
     if(t->op!=GGML_OP_MUL_MAT || !tp_plain_f32(t,d) || !tp_plain_f32(t->src[1],d))return false;
     const auto * w=t->src[0];
     if(!tp_span(w,d) || !tp_q4_binding(w,d))return false;
-    const char * flag=option("GGML_KUNLUN_TP_ATTENTION");
-    bool attention=flag && !std::strcmp(flag,"1") && ((w->ne[0]==4096 && w->ne[1]==2048) || (w->ne[0]==2048 && w->ne[1]==4096));
+    const bool attention = current().backend.tp_attention && ((w->ne[0]==4096 && w->ne[1]==2048) || (w->ne[0]==2048 && w->ne[1]==4096));
     return (t->ne[1]==1 || t->ne[1]==128 || t->ne[1]==256 || t->ne[1]==512) &&
         (attention || (w->ne[0]==4096 && w->ne[1]==5504) || (w->ne[0]==5504 && w->ne[1]==4096));
 }
@@ -30,12 +29,10 @@ void tp_q4_finish(TPGroupExecutor * g) {
 }
 bool tp_prepare_inputs(TPGroupExecutor * g,ggml_tensor ** t) {
     const int k=t[0]->src[0]->ne[0],m=t[0]->ne[1];
-    const char * quant=kunlun::execution_option("GGML_KUNLUN_TP_QUANT");
-    if(quant && std::strcmp(quant,"global") && std::strcmp(quant,"local"))return false;
     uint64_t begin=tp_now();bool fresh=false;
     K200_DIAG_SCOPE(prepare_diag,"tp.stage","prepare",t[0]->src[0]->name);
     bool ready=true;
-    bool global=(k==5504 || k==2048) && (!quant || !std::strcmp(quant,"global"));
+    bool global=(k==5504 || k==2048);
     if(global) {
         K200_DIAG_SCOPE(global_diag,"tp.stage","global-prepare",t[0]->src[0]->name);
 #ifdef K200_COMPUTE_HOOKS
@@ -173,8 +170,7 @@ bool tp_allreduce_profile(void * opaque,ggml_tensor ** tensors){auto * g=(TPGrou
 bool tp_allreduce_ready(void * opaque,ggml_tensor ** t) {
     auto * g=(TPGroupExecutor *)opaque;
     const auto begin=tp_now();
-    const char * flag=kunlun_default_on("GGML_KUNLUN_TP_SUM_READY");
-    const bool complete=flag && std::strcmp(flag,"1")==0;
+    constexpr bool complete = true;
     const bool ok=tp_allreduce_impl(opaque,t,complete);
     if (ok && tp_ffn_enabled()) tp_record(g,TP_SUM,begin);
     return ok;

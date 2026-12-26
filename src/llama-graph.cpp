@@ -71,8 +71,8 @@ static bool can_reuse_kq_mask(
 // impl
 
 static bool kunlun_prune_mixed_requested() {
-    const char *mode=ggml_kunlun_option("GGML_KUNLUN_PRUNE_INACTIVE_MIXED");
-    return !mode || !std::strcmp(mode,"1");
+    const auto * hooks = ggml_kunlun_get_hooks();
+    return !hooks || hooks->prune_mixed();
 }
 
 void llm_graph_input_embd::set_input(const llama_ubatch * ubatch) {
@@ -2599,7 +2599,7 @@ ggml_tensor * llm_graph_context::build_inp_embd(ggml_tensor * tok_embd, float to
     inp->kunlun_prune_mode=kunlun_eligible ? int(kunlun_prune_mixed_requested()) : -1;
     const bool token_only=(kunlun_tensor || inp->kunlun_prune_mode==1) && ubatch.token && !ubatch.embd && !ubatch.is_mixed() && !ubatch.embd_state;
     inp->kunlun_token_only=token_only;
-    if (ggml_kunlun_option("GGML_KUNLUN_DIAGNOSTICS") && inp->kunlun_prune_mode==1)
+    if (ggml_kunlun_trace() && inp->kunlun_prune_mode==1)
         LLAMA_LOG_INFO("KUNLUN input graph: token_only=%d mixed=%d external_embd=%d tokens=%u\n",int(token_only),int(ubatch.is_mixed()),int(ubatch.embd!=nullptr),ubatch.n_tokens);
 
     // mixed path (ubatch.is_mixed()): set_rows the token rows into a copy of the embd rows, with its own inputs as select branches must not share tensors

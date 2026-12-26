@@ -15,7 +15,7 @@ struct Stat {uint64_t count=0,bytes=0;double ns=0;};
 struct State {std::mutex mutex;std::map<std::string,Stat> values;};
 static State &state(){static State *s=new State;return *s;}
 extern "C" void k200_profile_add(const char *name,double ns,uint64_t bytes){
-    const char *phase=std::getenv("K200_PROFILE_PHASE");if(!phase || !std::getenv("K200_ENABLE_PROFILE"))return;
+    const char *phase=std::getenv("K200_TEST_PROFILE_PHASE");if(!phase || !std::getenv("K200_TEST_ENABLE_PROFILE"))return;
     auto &s=state();std::lock_guard<std::mutex>lock(s.mutex);auto &v=s.values[std::string(phase)+"\t"+name];++v.count;v.bytes+=bytes;v.ns+=ns;
 }
 extern "C" void k200_profile_emit(){
@@ -114,7 +114,7 @@ struct Event {std::string phase,category,name,tensor;uint64_t start,end,cpu,byte
 static std::vector<Event>&events(){static auto *v=new std::vector<Event>;return *v;}
 static std::mutex&event_mutex(){static auto*m=new std::mutex;return *m;}
 extern "C" void k200_diag_event(const char*c,const char*n,const char*t,int w,int nw,uint64_t s,uint64_t e,uint64_t cpu,uint64_t bytes){
- const char*p=getenv("K200_PROFILE_PHASE");if(!p||!getenv("K200_ENABLE_PROFILE"))return;
+ const char*p=getenv("K200_TEST_PROFILE_PHASE");if(!p||!getenv("K200_TEST_ENABLE_PROFILE"))return;
  // Exclude loading/warmup from the full timeline, retain aggregate memory/counters.
  if(strcmp(p,"pp")&&strcmp(p,"tg"))return;
  Event v{p,c,n,(!strcmp(c,"audit") && (!t || !*t))?active_tensor:(t?t:""),s,e,cpu,bytes,w,nw,(long)syscall(SYS_gettid)};
@@ -122,7 +122,7 @@ extern "C" void k200_diag_event(const char*c,const char*n,const char*t,int w,int
 }
 static std::string csv_cell(const std::string &v){std::string r(1,char(34));for(char c:v){r.push_back(c);if(c==34)r.push_back(c);}r.push_back(34);return r;}
 static void emit_events(){
- const char*p=getenv("K200_TRACE_PATH");if(!p)return;FILE*f=fopen(p,"w");if(!f){perror(p);abort();}
+ const char*p=getenv("K200_TEST_TRACE_PATH");if(!p)return;FILE*f=fopen(p,"w");if(!f){perror(p);abort();}
  fprintf(f,"phase,category,name,tensor,start_ns,end_ns,cpu_ns,bytes,worker,workers,tid\n");
  std::lock_guard<std::mutex>lock(event_mutex());
  for(auto&e:events())fprintf(f,"%s,%s,%s,%s,%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%d,%d,%ld\n",csv_cell(e.phase).c_str(),csv_cell(e.category).c_str(),csv_cell(e.name).c_str(),csv_cell(e.tensor).c_str(),e.start,e.end,e.cpu,e.bytes,e.worker,e.workers,e.tid);
@@ -149,7 +149,7 @@ extern "C" int xpu_launch_config(int clusters,int cores,XPUStream stream){static
 extern "C" int xpu_launch_async(XPUFunc func){
  static auto fn=next<int(*)(XPUFunc)>("xpu_launch_async");auto it=programs().find((uintptr_t)func);std::string symbol=it==programs().end()?"SDK.unmapped":it->second;
  int rc;{K200Scope scope("runtime.launch."+symbol+".pd"+std::to_string(pd)+".stream"+std::to_string((uintptr_t)configured_stream));rc=fn(func);}
- if(!rc&&getenv("K200_SERIAL_KERNELS")){static auto wait_fn=next<int(*)(XPUStream)>("xpu_wait");K200Scope scope("kernel.serial_wait."+symbol+".pd"+std::to_string(pd)+".stream"+std::to_string((uintptr_t)configured_stream));rc=wait_fn(configured_stream);}
+ if(!rc&&getenv("K200_TEST_SERIAL_KERNELS")){static auto wait_fn=next<int(*)(XPUStream)>("xpu_wait");K200Scope scope("kernel.serial_wait."+symbol+".pd"+std::to_string(pd)+".stream"+std::to_string((uintptr_t)configured_stream));rc=wait_fn(configured_stream);}
  return rc;
 }
 namespace kunlun {
@@ -198,7 +198,7 @@ bool common_q4_prepare(CommonQ4Workspace &w,int id,const void *x,int k,int m,Inp
  auto before=w.activation_statistics().quantization_ns;auto begin=k200_diag_clock(CLOCK_MONOTONIC);
  bool result=fn(w,id,x,k,m,type,generation,lease);auto elapsed=k200_diag_clock(CLOCK_MONOTONIC)-begin;
  auto quant=w.activation_statistics().quantization_ns-before;
- const char *profile=std::getenv("KUNLUN_Q4_ACT_PROFILE");
+ const char *profile=std::getenv("K200_TEST_Q4_ACT_PROFILE");
  if(profile && !std::strcmp(profile,"1")) {
   k200_profile_add(("q4.prepare.quant.pd"+std::to_string(id)).c_str(),quant,0);
   k200_profile_add(("q4.prepare.nonquant.pd"+std::to_string(id)).c_str(),elapsed>=quant?elapsed-quant:0,0);

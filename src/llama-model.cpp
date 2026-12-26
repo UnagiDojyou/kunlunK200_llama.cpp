@@ -1584,20 +1584,21 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
         !std::strncmp(ggml_backend_dev_name(devices.front().dev), "KUNLUN", 6));
     const auto * hooks = on_kunlun ? ggml_kunlun_get_hooks() : nullptr;
     ggml_kunlun_policy policy{};
+    if (hooks) {
+        const bool single = devices.size() == 1 || params.split_mode == LLAMA_SPLIT_MODE_NONE;
+        kunlun_config.reset(hooks->snapshot(single, &policy), hooks->release);
+    }
     std::unique_ptr<void, void (*)(void *)> load(
-        hooks ? hooks->begin_load(&policy) : nullptr, hooks ? hooks->end_load : nullptr);
+        hooks ? hooks->begin_load(kunlun_config.get()) : nullptr, hooks ? hooks->end_load : nullptr);
     const bool w4 = policy.pp4;
     const bool w8 = policy.pp8;
-    if ((w4 || w8) && !policy.common) {
-        throw std::runtime_error("Kunlun PP W4/W8 requires Common Q4 storage");
-    }
     if (w4 && (devices.size() != 1 || params.split_mode != LLAMA_SPLIT_MODE_NONE)) {
         throw std::runtime_error("Kunlun PP W4 requires single PD, split none");
     }
     if (w8 && (params.split_mode == LLAMA_SPLIT_MODE_ROW || tensor)) {
         throw std::runtime_error("Kunlun PP W8 has no supported weights after Row/Tensor split");
     }
-    if (tensor && hooks && (!policy.v7 || !policy.common)) {
+    if (tensor && hooks && !policy.v7) {
         throw std::runtime_error("Kunlun reference Q4 does not support Tensor split");
     }
     if (tensor || w4) {
@@ -1605,8 +1606,10 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
         const auto * output = ml.get_tensor_meta("output.weight");
         if (arch != LLM_ARCH_LLAMA || hparams.n_layer() != 32 || hparams.n_embd != 4096 ||
             hparams.n_head() != 32 || hparams.n_head_kv() != 32 ||
-            !embedding || embedding->type != GGML_TYPE_Q4_0 ||
-            !output || output->type != GGML_TYPE_Q6_K || output->ne[1] != 32000 ||
+            !embedding || embedding->type != GGML_TYPE_Q4_0 || !ggml_is_matrix(embedding) ||
+            embedding->ne[0] != 4096 || embedding->ne[1] != 32000 ||
+            !output || output->type != GGML_TYPE_Q6_K || !ggml_is_matrix(output) ||
+            output->ne[0] != 4096 || output->ne[1] != 32000 ||
             n_gpu_layers() < 33) {
             throw std::runtime_error("Kunlun Tensor Split or PP W4 requires the fully offloaded Llama 2 7B Q4_0 model with Q6_K output");
         }
@@ -1743,9 +1746,8 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
 
     // assign the input layer
     pimpl->dev_input = { cpu_dev, &pimpl->cpu_buft_list };
-    const char *embedding_mode=ggml_kunlun_option("GGML_KUNLUN_GET_ROWS");
     const auto *embedding=ml.get_tensor_meta("token_embd.weight");
-    if((!embedding_mode || !std::strcmp(embedding_mode,"1")) && embedding && embedding->type==GGML_TYPE_Q4_0 && !devices.empty()) {
+    if(embedding && embedding->type==GGML_TYPE_Q4_0 && !devices.empty()) {
         auto candidate=get_layer_buft_list(0);
         // A tied row-split output cannot share one full input weight allocation.
         bool tied_row_split=split_mode==LLAMA_SPLIT_MODE_ROW && !ml.get_tensor_meta("output.weight");

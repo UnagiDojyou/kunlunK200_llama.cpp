@@ -15,12 +15,12 @@ static std::string csv_cell(const std::string &v){std::string r(1,char(34));for(
 extern "C" void k200_diag_event(const char*c,const char*n,const char*t,int w,int nw,uint64_t b,uint64_t e,uint64_t cpu,uint64_t bytes){
 
 
- const char*p=getenv("K200_PROFILE_PHASE");if(!p||(strcmp(p,"pp")&&strcmp(p,"tg")))return;
+ const char*p=getenv("K200_TEST_PROFILE_PHASE");if(!p||(strcmp(p,"pp")&&strcmp(p,"tg")))return;
  Event v{p,c,n,t,w,nw,b,e,cpu,bytes,(long)syscall(SYS_gettid)};
  std::lock_guard<std::mutex>lock(mutex());events().push_back(std::move(v));
 }
 extern "C" void k200_profile_emit(){
- const char*p=getenv("K200_TRACE_PATH");if(!p)return;FILE*f=fopen(p,"w");if(!f)abort();
+ const char*p=getenv("K200_TEST_TRACE_PATH");if(!p)return;FILE*f=fopen(p,"w");if(!f)abort();
  fprintf(f,"phase,category,name,tensor,start_ns,end_ns,cpu_ns,bytes,worker,workers,tid\n");
  for(auto&r:events())fprintf(f,"%s,%s,%s,%s,%llu,%llu,%llu,%llu,%d,%d,%ld\n",csv_cell(r.phase).c_str(),csv_cell(r.category).c_str(),csv_cell(r.name).c_str(),csv_cell(r.tensor).c_str(),(unsigned long long)r.begin,(unsigned long long)r.end,(unsigned long long)r.cpu,(unsigned long long)r.bytes,r.worker,r.workers,r.tid);
  fclose(f);events().clear();

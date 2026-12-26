@@ -54,7 +54,7 @@ struct LayerGraph {
         x=ggml_new_tensor_2d(ic,GGML_TYPE_F32,4096,m);ggml_set_name(x,"tp_layer_input");pos=ggml_new_tensor_1d(ic,GGML_TYPE_I32,m);slots=ggml_new_tensor_1d(ic,GGML_TYPE_I64,m);mask=ggml_new_tensor_2d(ic,GGML_TYPE_F16,s,GGML_PAD(m,32));
         for(auto * t:{x,pos,slots,mask})ggml_set_input(t);ib=ggml_backend_alloc_ctx_tensors(ic,r.backend);REQUIRE(ib);set_input(0);
         graph=ggml_new_graph_custom(c,4096,false);ggml_tensor * current=x;
-        for(size_t l=begin_layer;l<r.weights.size() && l<(size_t)end_layer;++l){auto & w=r.weights[l];auto keep=[&](const char * name,ggml_tensor * t){ggml_format_name(t,"%s-%zu",name,l);if(begin_layer>0 || end_layer<32 || r.weights.size()<=2 || !std::strcmp(name,"layer_out") || !std::strcmp(name,"attn_residual") || ((std::getenv("KUNLUN_TP_ACCURACY_TRACE")) && (!std::strcmp(name,"attn_norm") || !std::strcmp(name,"flash") || !std::strcmp(name,"wo") || !std::strcmp(name,"ffn_norm") || !std::strcmp(name,"down"))))ggml_set_output(t);stages[l][name]=t;return t;};
+        for(size_t l=begin_layer;l<r.weights.size() && l<(size_t)end_layer;++l){auto & w=r.weights[l];auto keep=[&](const char * name,ggml_tensor * t){ggml_format_name(t,"%s-%zu",name,l);if(begin_layer>0 || end_layer<32 || r.weights.size()<=2 || !std::strcmp(name,"layer_out") || !std::strcmp(name,"attn_residual") || ((std::getenv("K200_TEST_TP_ACCURACY_TRACE")) && (!std::strcmp(name,"attn_norm") || !std::strcmp(name,"flash") || !std::strcmp(name,"wo") || !std::strcmp(name,"ffn_norm") || !std::strcmp(name,"down"))))ggml_set_output(t);stages[l][name]=t;return t;};
             auto * norm=keep("attn_norm",ggml_mul(c,ggml_rms_norm(c,current,1e-5f),w[AN]));
             auto * q=keep("q",ggml_mul_mat(c,w[WQ],norm)),*k=keep("k",ggml_mul_mat(c,w[WK],norm)),*v=keep("v",ggml_mul_mat(c,w[WV],norm));
             q=ggml_reshape_3d(c,q,128,32,m);k=ggml_reshape_3d(c,k,128,32,m);v=ggml_reshape_3d(c,v,128,32,m);
@@ -91,7 +91,7 @@ struct LayerGraph {
 };
 static std::vector<float> result(LayerRun & r,ggml_tensor * t){ggml_backend_meta_split_state ss{};if(r.meta && ggml_backend_meta_tensor_split_state(t,false,&ss) && ss.axis==GGML_BACKEND_SPLIT_AXIS_PARTIAL)return read(ggml_backend_meta_tensor_child(t,0));return read(t);}
 static void compare_layers(LayerGraph & a,LayerGraph & b){
-    if(std::getenv("KUNLUN_TP_ACCURACY_TRACE"))for(size_t l=0;l<a.stages.size();++l){auto * x=l?a.stages[l-1].at("layer_out"):a.x;auto * y=l?b.stages[l-1].at("layer_out"):b.x;compare(("layer"+std::to_string(l)+"/input").c_str(),result(a.r,x),result(b.r,y),std::numeric_limits<double>::infinity());}
+    if(std::getenv("K200_TEST_TP_ACCURACY_TRACE"))for(size_t l=0;l<a.stages.size();++l){auto * x=l?a.stages[l-1].at("layer_out"):a.x;auto * y=l?b.stages[l-1].at("layer_out"):b.x;compare(("layer"+std::to_string(l)+"/input").c_str(),result(a.r,x),result(b.r,y),std::numeric_limits<double>::infinity());}
     for(size_t l=0;l<a.stages.size();++l)for(auto & entry:a.stages[l]){if(entry.first.rfind("fa_",0)==0 || entry.first=="attn_flat")continue;auto * t=entry.second;auto * other=b.stages[l].at(entry.first);
         if(a.r.weights.size()>2 && !(t->flags&GGML_TENSOR_FLAG_OUTPUT))continue;
         double tolerance=l==0 && (entry.first=="q" || entry.first=="k" || entry.first=="v" || entry.first=="q_rope" || entry.first=="k_rope")?0.002:0.02;
@@ -132,7 +132,6 @@ static void layer_single_parts(LayerGraph & g) {
 int main(int argc,char ** argv){
     std::setvbuf(stdout,nullptr,_IOLBF,0);REQUIRE(argc>=3);int m=std::atoi(argv[2]),layers=argc>3?std::atoi(argv[3]):1;REQUIRE((m==1 || m==128) && layers>0 && layers<=32);
     bool placement=argc>4 && !std::strcmp(argv[4],"placement"),attention=argc>4 && !std::strcmp(argv[4],"attention");
-    setenv("GGML_KUNLUN_TENSOR_PARALLEL","1",1);setenv("GGML_KUNLUN_TP_FFN","1",1);setenv("GGML_KUNLUN_TP_ATTENTION","1",1);
     LayerData data(argv[1],layers);auto initial_hbm=hbm();
     { LayerRun single(data,false);
     if(argc>4 && !std::strcmp(argv[4],"single-parts")){LayerGraph b(single,m,0,37,true);layer_single_parts(b);std::puts("PASS Single Layer parts");return 0;}
@@ -176,8 +175,6 @@ int main(int argc,char ** argv){
     {LayerGraph a(tp,m,0,37,!attention),b(single,m,0,37,!attention);if(placement){std::printf("PLACEMENT_RESULT %d\n",(int)a.placed);return 0;}
         std::vector<float> first;for(int rep=0;rep<(layers>2?1:3);++rep){auto before=kunlun::statistics();auto cpu=std::clock();double sm=b.compute();double scpu=1000.0*(std::clock()-cpu)/CLOCKS_PER_SEC;using Profile=ggml_kunlun_tp_profile (*)(ggml_backend_t);auto query=(Profile)ggml_backend_reg_get_proc_address(ggml_backend_kunlun_reg(),"ggml_backend_kunlun_tp_profile");REQUIRE(query);auto * child=ggml_backend_meta_simple_backend(tp.backend,0);using QS=kunlun::CommonQ4TPStatistics (*)(ggml_backend_t);auto quant_query=(QS)ggml_backend_reg_get_proc_address(ggml_backend_kunlun_reg(),"ggml_backend_kunlun_tp_quant_statistics");REQUIRE(quant_query);auto q0=quant_query(child);auto p0=query(child);auto wire0=transport();cpu=std::clock();double tm=a.compute();double tcpu=1000.0*(std::clock()-cpu)/CLOCKS_PER_SEC;auto p1=query(child);auto q1=quant_query(child);std::printf("LAYER_QUANT M=%d rep=%d global_prepare_ms=%.6f max_ms=%.6f max_rounds=%llu max_p2p=%llu max_bytes=%llu\n",m,rep,(q1.prepare_ns-q0.prepare_ns)/1e6,(q1.max_ns-q0.max_ns)/1e6,(unsigned long long)(q1.max_collectives-q0.max_collectives),(unsigned long long)(q1.peer_copies-q0.peer_copies),(unsigned long long)(q1.peer_bytes-q0.peer_bytes));auto after=kunlun::statistics();auto wire1=transport();
             if(rep>0){unsigned long long calls=layers*(m==1?(attention?6:12):(attention?4:8)),bytes=layers*(m==1?(attention?33792ull:68608ull):(attention?4227072ull:8519680ull));
-                const char *global_max=std::getenv("GGML_KUNLUN_TP_FA_GLOBAL_MAX");
-                if(global_max && !std::strcmp(global_max,"1")){const char *component=std::getenv("KUNLUN_TP_FA_MAX_COMPONENT");calls+=2*layers;bytes+=(component?512ull:1024ull)*layers;}
                 REQUIRE(wire1[0]-wire0[0]==calls && wire1[1]-wire0[1]==bytes && wire1[2]==wire0[2] && wire1[3]==wire0[3]);
                 std::printf("LAYER_TRANSPORT M=%d rep=%d SSE_calls=%llu SSE_bytes=%llu Host_calls=0 Host_bytes=0\n",m,rep,calls,bytes);
             }

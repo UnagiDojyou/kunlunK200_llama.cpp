@@ -66,7 +66,7 @@ def run(name,command,env=None,seconds=180):
                         if ancestor<=1:break
                 except (OSError,ValueError):continue
             return
-    e=os.environ.copy();e.update(env or {});e['KUNLUN_LOG_DIR']=str(logs);e['K200_WORKSPACE']=str(ROOT)
+    e=os.environ.copy();e.update(env or {});e['K200_TEST_LOG_DIR']=str(logs);e['K200_TEST_WORKSPACE']=str(ROOT)
     begin=time.monotonic()
     def host_watch():
         with (logs/(name+'-host.jsonl')).open('w') as f:

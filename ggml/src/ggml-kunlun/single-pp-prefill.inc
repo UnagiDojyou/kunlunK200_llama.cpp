@@ -40,8 +40,7 @@ struct SinglePPGraphPlan {
 static bool single_pp_enabled() { return current().backend.fast_pp; }
 
 static bool single_pp_debug() {
-    const char * s = kunlun::execution_option("KUNLUN_PP_DEBUG");
-    return s && std::strcmp(s, "0") != 0;
+    return kunlun::device_config().trace >= 2;
 }
 
 static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePPGraphPlan & out) {

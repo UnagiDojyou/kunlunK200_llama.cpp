@@ -2,7 +2,7 @@
 // The tensor object + graph/group generation owns identity; data addresses only
 // validate the footprint and detect writes. No lease survives graph_compute.
 bool activation_share_enabled() {
-    const char * s=kunlun::execution_option("GGML_KUNLUN_Q4_ACT_SHARE");
+    const char * s=kunlun::execution_option(kunlun::ExecutionOption::q4_act_share);
     return common_enabled() && (!s || !std::strcmp(s,"1"));
 }
 bool activation_candidate(backend_context * c, const ggml_tensor * t) {
@@ -106,7 +106,7 @@ struct ActivationGraphScope {
         auto & a=c->activation;
 #ifdef K200_DIAGNOSTIC_HOOKS
         if(a.profile) {
-            const char * p=std::getenv("K200_PROFILE_PHASE");phase=p?p:"other";
+            const char * p=kunlun::execution_option(kunlun::ExecutionOption::profile_phase);phase=p?p:"other";
             for(int id=0;id<2;++id)before[id]=c->common[id].activation_statistics();
         }
 #endif

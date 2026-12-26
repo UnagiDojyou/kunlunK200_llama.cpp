@@ -55,12 +55,12 @@ def main():
         args.output.mkdir(parents=True, exist_ok=True)
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("GGML_KUNLUN_", "KUNLUN_", "K200_", "TP_"))
-               or k in ("KUNLUN_KERNEL_DIR", "KUNLUN_LOG_DIR")}
-        env.setdefault("KUNLUN_LOG_DIR", str(args.output / "thermal"))
-        env.update(GGML_KUNLUN_COMMON_Q4="1", KUNLUN_PP_W4="0", K200_FLASH="1",
-                   K200_CTX="512", K200_BATCH="512", K200_UBATCH="512", K200_PROMPT_FILE=str(args.prompt))
+               or k in ("KUNLUN_KERNEL_DIR", "K200_TEST_LOG_DIR")}
+        env.setdefault("K200_TEST_LOG_DIR", str(args.output / "thermal"))
+        env.update(GGML_KUNLUN_TRACE="1", K200_TEST_FLASH="1",
+                   K200_TEST_CTX="512", K200_TEST_BATCH="512", K200_TEST_UBATCH="512", K200_TEST_PROMPT_FILE=str(args.prompt))
         for profile in ("w8", "v7", "w8-v7", "v7-w8"):
-            env["KUNLUN_PP_W8"] = "1" if profile == "w8" else "0"
+            env["GGML_KUNLUN_WEIGHT_PROFILE"] = "w8" if profile == "w8" else "v7"
             mode = profile if "-" in profile else "none"
             cmd = [sys.executable, args.guard, "--name", "reload-" + profile, "--seconds", "300",
                    "--", args.smoke, args.model, mode, "64", args.output / (profile + ".bin")]
