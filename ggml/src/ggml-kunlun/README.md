@@ -66,12 +66,12 @@ After all live XPU clients have exited, `sudo /usr/local/xpu-4.33.0/tools/soft_r
 
 ## Reproduce checks
 
-`examples/kunlun` contains GGML buffer/GEMV and LLM integration checks. With `k200-thermal-guard` in PATH:
+`tools/kunlun-validation` contains GGML buffer/GEMV and LLM integration checks. With `k200-thermal-guard` in PATH:
 
 ```bash
 LLAMA_BIN_DIR="$PWD/build/bin" MODEL=/path/to/model-q4_0.gguf \
-  KUNLUN_LOG_DIR=/path/outside/repos/results \
-  bash examples/kunlun/verify.sh
+  K200_TEST_LOG_DIR=/path/outside/repos/results \
+  bash tools/kunlun-validation/verify.sh
 ```
 
 This checks operation placement at the width limit, compares supported ops to the CPU backend, and checks exact and requantized GEMV, including partial writes, split batches and buffer clearing with unequal or single-PD weight splits. It creates a CPU token prefix and compares full-vocabulary logits in single-PD, layer and row modes with XPU KV caches. It does not download models. The faster profile has separate error tolerances and a KL bound. These short prompts do not replace a corpus-level quality evaluation.

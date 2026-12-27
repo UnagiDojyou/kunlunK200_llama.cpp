@@ -1,33 +1,5 @@
-#include <chrono>
-#include <map>
-#include <functional>
-#include <condition_variable>
-#include <thread>
-#include "k200-diag.h"
-#include "../ggml-backend-policy.h"
-#include "config.h"
-#include <stdexcept>
-#include <tuple>
-#include "tp-profile.h"
-#include "ggml-backend-impl.h"
-#include "ggml-impl.h"
-#include <kunlun/k200.h>
-#include <algorithm>
-#include <array>
-#include <atomic>
-#include <chrono>
-#include <climits>
-#include <cmath>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <fstream>
-#include <memory>
-#include <map>
-#include <mutex>
-#include <string>
-#include <vector>
-#include <sys/mman.h>
+#include "tp-internal.h"
+#include "ggml-kunlun-internal.h"
 
 namespace ggml_kunlun {
 BackendConfig BackendConfig::parse(ggml_kunlun_reader read) {
@@ -69,15 +41,15 @@ const Config & Config::defaults() {
 }
 
 static thread_local const Config * active = nullptr;
-static const Config & current() {
+const Config & current() {
     return active ? *active : Config::defaults();
 }
 ConfigScope::ConfigScope(const Config & config) : frozen(config), weights(frozen.weights), previous(active) { active = &frozen; }
 ConfigScope::~ConfigScope() { active = previous; }
 }
 
-namespace {
-using ggml_kunlun::current;
+namespace kunlun_backend {
+
 std::recursive_mutex & runtime_mutex = kunlun::runtime_mutex();
 std::atomic<size_t> split_matmuls;
 std::atomic<size_t> common_paths[2][8], common_uploads[2], common_upload_bytes[2], common_regions[2], common_region_bytes[2];
@@ -87,7 +59,7 @@ std::map<std::string,std::array<size_t,8>> common_phase[2];
 #ifdef K200_DIAGNOSTIC_HOOKS
 std::map<std::string,std::array<size_t,3>> common_mac_phase[2];
 #endif
-constexpr bool common_enabled() { return true; }
+
 void log_common_totals() {
     std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
     if (!common_enabled() && !common_regions[0] && !common_regions[1]) return;
@@ -116,39 +88,9 @@ void log_native_totals() {
         id,native_sd_total[id].load(),native_cl_total[id].load(),native_cdnn_total[id].load(),native_direct_total[id].load(),
         native_uploads[id].load(),native_upload_bytes[id].load(),native_upload_ns[id].load()/1e6);
 }
-using kunlun::check;
-using kunlun::select;
-using kunlun::allocate;
-using kunlun::release;
-using kunlun::peer;
-using kernel = kunlun::Kernel;
+
 struct device_context { int id; std::string name; };
-struct type_context { int id; bool split; double fraction; std::string name; };
-struct tensor_parts {
-    void * ptr[2] = {};
-    size_t bytes[2] = {}, physical[2] = {};
-    int rows[2] = {}, k = 0;
-    bool packed = false, native = false, common = false, q6 = false, neox_rope_perm = false;
-    std::unique_ptr<kunlun::Q6KWeight> q6_weight[2];
-    std::shared_ptr<const kunlun::Q4Plan> plan[2];
-    std::unique_ptr<kunlun::CommonQ4Weight> pending[2], common_weight[2];
-    void reserve() {
-        for (int d = 0; d < 2; ++d) {
-            if (!rows[d]) continue;
-            if (q6) q6_weight[d].reset(new kunlun::Q6KWeight(d,k,rows[d],ptr[d],physical[d]));
-            if (common) pending[d].reset(new kunlun::CommonQ4Weight(d,*plan[d],ptr[d],physical[d]));
-        }
-    }
-    std::vector<char> original;
-};
-struct buffer_context {
-    type_context * type;
-    void * base;
-    size_t size;
-    std::vector<std::shared_ptr<tensor_parts>> tensors;
-    std::vector<std::unique_ptr<kunlun::KVMaxCache>> kv_maxima;
-    const kunlun::WeightConfig weights = current().weights;
-};
+
 // One immutable request per load, including the size probes made by GGML Meta.
 // Weak references exclude temporary probe buffers and cancelled allocations.
 struct model_load;
@@ -300,69 +242,6 @@ const ggml_execution_policy hooks = {
     [](void * ptr) { delete static_cast<model_load *>(ptr); }
 };
 
-struct ActivationShare {
-    bool enabled=false,use=false;
-#ifdef K200_DIAGNOSTIC_HOOKS
-    bool profile=false;
-    std::map<std::string,kunlun::CommonQ4ActivationStatistics> phase_quant[2];
-#endif
-    const ggml_tensor * input=nullptr;
-    const void * data=nullptr;
-    ggml_backend_buffer_t buffer=nullptr;
-    ggml_type type=GGML_TYPE_F32;
-    int64_t ne[4]={};size_t nb[4]={},bytes=0;
-    uint64_t generation=0,peer_generation=0;
-    const void * peer_pointer=nullptr;size_t peer_extent=0;
-    kunlun::CommonQ4ActivationLease lease[2];
-    std::map<const ggml_tensor *,size_t> remaining;
-    size_t graphs=0,groups=0,write_invalidations=0;
-    size_t prepares[2]={},hits[2]={},fallback[2]={},peer_saved_bytes=0,peer_saved_calls=0;
-};
-
-
-struct backend_context {
-    const ggml_kunlun::Config config = current();
-    ggml_kunlun_tp_profile tp_profile{};
-    size_t w8_pp = 0, w8_m1 = 0, w8_prefill = 0;
-    ActivationShare activation;
-    size_t pair_calls=0,pair_candidates=0,pair_fallbacks=0;
-    bool pair_diagnostics=(kunlun::device_config().trace >= 2);
-    unsigned pair_modes_seen=0;
-    size_t pair_skips[6]={},pair_reasons[9]={};
-    uint64_t pair_generation=0,row_generation=0;
-    size_t row_parallel=0,row_declined=0,row_pair_calls=0,row_glu_calls=0;
-    kunlun::Kernel row_glu[2];
-    size_t row_chunk_waves=0;
-    void * row_pair_output[2]={};size_t row_pair_size[2]={};
-    int id;
-    kernel mv[2], ew, gather, kv, glu, attention, embedding, row_select;
-    size_t row_select_calls=0,row_select_bytes=0;
-    std::map<std::string,size_t> row_select_shapes;
-    size_t embedding_calls=0,embedding_tokens=0;
-    std::map<int,size_t> embedding_rows;
-    std::map<std::string,size_t> attention_phases,attention_shapes;
-    size_t glu_calls=0, glu_elements=0;
-    std::map<std::string,size_t> glu_phases;
-    std::map<int,size_t> glu_rows;
-    kunlun::Q6KWorkspace q6[2];
-    size_t q6_calls[2]={};
-    kunlun::M1DecodeWorkspace m1;
-    kunlun::PPPrefillWorkspace pp;
-    ggml_cgraph * m1_plan_graph = nullptr;
-    struct SingleM1GraphPlan * m1_plan_ptr = nullptr;
-    kunlun::NativeQ4Workspace native[2];
-    kunlun::CommonQ4Workspace common[2];
-    size_t i8_mm[2] = {}, q4_mm[2] = {};
-    bool native_logged[2] = {}, fallback_logged[2] = {};
-    void * split_x = nullptr;
-    void * split_y = nullptr;
-    void * local_y = nullptr;
-    void * peer_y = nullptr;
-    size_t split_x_size = 0, split_y_size = 0;
-    size_t local_y_size = 0;
-    size_t peer_y_size = 0;
-};
-
 ggml_backend_buffer_type normal_types[2];
 type_context normal_contexts[2];
 ggml_backend_buffer_i buffer_iface;
@@ -374,7 +253,7 @@ buffer_context * buffer_of(const ggml_tensor * t) {
     return buf && is_ours(buf->buft) ? (buffer_context *)buf->context : nullptr;
 }
 bool q6_enabled(){const char*s=kunlun::execution_option(kunlun::ExecutionOption::q6_k_sdnn);return !s||!std::strcmp(s,"1");}
-bool use_q6(const ggml_tensor*t){return q6_enabled()&&t->type==GGML_TYPE_Q6_K&&!t->view_src&&ggml_is_matrix(t)&&ggml_is_contiguous(t)&&(t->ne[0]==2048||t->ne[0]==4096)&&t->ne[1]==32000;}
+bool use_q6(const ggml_tensor*t) {return q6_enabled()&&t->type==GGML_TYPE_Q6_K&&!t->view_src&&ggml_is_matrix(t)&&ggml_is_contiguous(t)&&(t->ne[0]==2048||t->ne[0]==4096)&&t->ne[1]==32000;}
 bool use_common(const ggml_tensor * t) {
     return common_enabled() && t->type==GGML_TYPE_Q4_0 && ggml_is_matrix(t) && ggml_is_contiguous(t) && !t->view_src &&
         t->ne[0]%32==0 && t->ne[0]<=INT_MAX && t->ne[1]<=INT_MAX && kunlun::common_q4_supported(t->ne[0],t->ne[1]);
@@ -428,106 +307,9 @@ void repack(tensor_parts * p, size_t first, size_t last) {
     }
 }
 
-struct SmallH2DCache {
-    struct Entry { const void * ptr = nullptr; size_t size = 0; int64_t val = 0; };
-    Entry entries[16];
-    int next = 0;
-    void record(const void * ptr, const void * host, size_t size) {
-        if (size != 4 && size != 8) { invalidate_range(ptr, size); return; }
-        int64_t v = 0;
-        if (size == 4) { int32_t v32 = 0; std::memcpy(&v32, host, 4); v = v32; }
-        else           { std::memcpy(&v, host, 8); }
-        for (auto & e : entries) {
-            if (e.ptr == ptr) { e.size = size; e.val = v; return; }
-        }
-        entries[next] = {ptr, size, v};
-        next = (next + 1) & 15;
-    }
-    void invalidate_range(const void * ptr, size_t size) {
-        uintptr_t a = (uintptr_t)ptr, b = a + size;
-        for (auto & e : entries) {
-            if (e.ptr) {
-                uintptr_t ea = (uintptr_t)e.ptr, eb = ea + e.size;
-                if (a < eb && ea < b) e.ptr = nullptr;
-            }
-        }
-    }
-    void clear() { for (auto & e : entries) e.ptr = nullptr; }
-    bool lookup(const void * ptr, size_t size, int64_t & out) const {
-        for (const auto & e : entries) {
-            if (e.ptr == ptr && e.size == size) { out = e.val; return true; }
-        }
-        return false;
-    }
-};
-static SmallH2DCache g_pd0_small_h2d;
+SmallH2DCache g_pd0_small_h2d;
 
-struct PPInputSnoopCache {
-    struct Entry { const void * ptr = nullptr; size_t size = 0; int kind = 0; int M = 0; };
-    // kind: 1=i32 identity 0..M-1, 2=i64 identity 0..M-1, 3=f16 causal mask MxM
-    Entry entries[16];
-    int next = 0;
-    static bool is_causal_f16(const void * host, int M) {
-        const uint16_t * p = static_cast<const uint16_t *>(host);
-        constexpr uint64_t Z64 = 0ULL;
-        constexpr uint64_t N64 = 0xfc00fc00fc00fc00ULL;
-        for (int r = 0; r < M; ++r) {
-            const uint16_t * row = p + (size_t)r * M;
-            int c = 0;
-            for (; c + 3 <= r; c += 4) {
-                uint64_t v; std::memcpy(&v, row + c, 8);
-                if (v != Z64) return false;
-            }
-            for (; c <= r; ++c) if (row[c] != 0) return false;
-            for (; c < M && (c & 3); ++c) if (row[c] != 0xfc00) return false;
-            for (; c + 4 <= M; c += 4) {
-                uint64_t v; std::memcpy(&v, row + c, 8);
-                if (v != N64) return false;
-            }
-            for (; c < M; ++c) if (row[c] != 0xfc00) return false;
-        }
-        return true;
-    }
-    void record(const void * ptr, const void * host, size_t size) {
-        invalidate_range(ptr, size);
-        int kind = 0, M = 0;
-        if (size == 128*4 || size == 256*4 || size == 512*4) {
-            M = (int)(size / 4);
-            const int32_t * p = static_cast<const int32_t *>(host);
-            bool ok = true;
-            for (int i = 0; i < M; ++i) if (p[i] != i) { ok = false; break; }
-            if (ok) kind = 1;
-        } else if (size == 128*8 || size == 256*8 || size == 512*8) {
-            M = (int)(size / 8);
-            const int64_t * p = static_cast<const int64_t *>(host);
-            bool ok = true;
-            for (int i = 0; i < M; ++i) if (p[i] != (int64_t)i) { ok = false; break; }
-            if (ok) kind = 2;
-        } else if (size == 128ULL*128*2 || size == 256ULL*256*2 || size == 512ULL*512*2) {
-            M = (size == 128ULL*128*2) ? 128 : (size == 256ULL*256*2 ? 256 : 512);
-            if (is_causal_f16(host, M)) kind = 3;
-        }
-        if (!kind) return;
-        entries[next] = {ptr, size, kind, M};
-        next = (next + 1) & 15;
-    }
-    void invalidate_range(const void * ptr, size_t size) {
-        uintptr_t a = (uintptr_t)ptr, b = a + size;
-        for (auto & e : entries) {
-            if (e.ptr) {
-                uintptr_t ea = (uintptr_t)e.ptr, eb = ea + e.size;
-                if (a < eb && ea < b) e.ptr = nullptr;
-            }
-        }
-    }
-    bool match(const void * ptr, int kind, int M) const {
-        for (const auto & e : entries) {
-            if (e.ptr == ptr && e.kind == kind && e.M == M) return true;
-        }
-        return false;
-    }
-};
-static PPInputSnoopCache g_pd0_pp_snoop;
+PPInputSnoopCache g_pd0_pp_snoop;
 
 void transfer(ggml_backend_buffer_t buf, const ggml_tensor * t, void * data, size_t off, size_t size, bool put) {
     std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
@@ -601,7 +383,6 @@ ggml_backend_buffer_t alloc_buffer(ggml_backend_buffer_type_t bt, size_t size) {
     return ggml_backend_buffer_init(bt, buffer_iface, ctx, size);
 }
 
-#include "q4-activation-share.inc"
 bool row_pipeline_enabled() { return current().backend.row_pipeline; }
 bool row_prepare(backend_context * c,int id,const void * input,int k,int m,uint64_t generation,kunlun::CommonQ4ActivationLease & lease) {
     if(row_pipeline_enabled() && kunlun::common_q4_prepare_submit(c->common[id],id,input,k,m,generation,lease))return true;
@@ -618,7 +399,6 @@ void row_complete(backend_context * c,bool leave_main=false) {
 }
 const char * glu_reason(const ggml_tensor *);
 bool row_gate_pair(backend_context *,ggml_tensor *,ggml_tensor *,ggml_tensor *);
-#include "q4-gate-up-pair.inc"
 
 void launch_mv(backend_context * ctx, int id, void * y, const void * w, const void * x, int k, int n, int batch, int type, tensor_parts * packed = nullptr) {
     if(packed&&packed->q6){
@@ -866,8 +646,6 @@ bool row_gate_pair(backend_context * c,ggml_tensor * a,ggml_tensor * b,ggml_tens
     ++c->row_pair_calls;split_matmuls+=2;return true;
 }
 
-#include "attention.inc"
-
 bool swiglu_enabled() { return current().backend.swiglu; }
 bool glu_rows_contiguous(const ggml_tensor *t) {
     size_t bytes=ggml_type_size(t->type);
@@ -1105,9 +883,6 @@ void get_rows_compute(backend_context *ctx,ggml_tensor *t) {
     }
 }
 
-#include "single-m1-decode.inc"
-#include "single-pp-prefill.inc"
-
 bool supports_op(ggml_backend_dev_t, const ggml_tensor * t) {
     if (t->op == GGML_OP_NONE || t->op == GGML_OP_VIEW || t->op == GGML_OP_RESHAPE || t->op == GGML_OP_TRANSPOSE || t->op == GGML_OP_PERMUTE) return true;
     const auto * a = t->src[0]; const auto * b = t->src[1];
@@ -1189,8 +964,6 @@ bool supports_op(ggml_backend_dev_t, const ggml_tensor * t) {
     }
     return false;
 }
-
-#include "tp-executor.inc"
 
 ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
     auto * ctx = new backend_context{}; ctx->id = ((device_context *)dev->context)->id;
@@ -1321,7 +1094,9 @@ ggml_backend_buffer_type_t split_type(int main_device, const float * fractions) 
     types.emplace_back(new ggml_backend_buffer_type{type_iface,&devices[main_device],contexts.back().get()});
     return types.back().get();
 }
-} // namespace
+} // namespace kunlun_backend
+
+using namespace kunlun_backend;
 
 ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
     static device_context dc[2] = {{0,"KUNLUN0"},{1,"KUNLUN1"}};

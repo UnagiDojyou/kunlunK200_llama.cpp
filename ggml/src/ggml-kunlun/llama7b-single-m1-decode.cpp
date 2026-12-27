@@ -1,3 +1,7 @@
+#include "ggml-kunlun-internal.h"
+
+namespace kunlun_backend {
+
 // Fast fused async M=1 Decode execution for Kunlun K200 Single-PD (-sm none)
 // Compiles the full 1-PD Llama M=1 decode graph and submits all layers + lm_head
 // asynchronously in one stream with a single xpu_wait() per token.
@@ -53,17 +57,17 @@ static bool single_m1_debug() {
     return kunlun::device_config().trace >= 2;
 }
 
-static bool single_m1_meta_op(const ggml_tensor * t) {
+bool single_m1_meta_op(const ggml_tensor * t) {
     return t->op == GGML_OP_NONE || t->op == GGML_OP_VIEW || t->op == GGML_OP_RESHAPE ||
            t->op == GGML_OP_PERMUTE || t->op == GGML_OP_TRANSPOSE;
 }
 
-static const ggml_tensor * single_m1_root(const ggml_tensor * t) {
+const ggml_tensor * single_m1_root(const ggml_tensor * t) {
     while (t && t->view_src) t = t->view_src;
     return t;
 }
 
-static bool single_m1_plain_f32(const ggml_tensor * t, int id) {
+bool single_m1_plain_f32(const ggml_tensor * t, int id) {
     if (!t || t->type != GGML_TYPE_F32 || !ggml_is_contiguous(t)) return false;
     auto * buf = buffer_of(t);
     return buf && !buf->type->split && buf->type->id == id;
@@ -362,13 +366,13 @@ static bool single_m1_cache_matches(const SingleM1GraphPlan & p, ggml_cgraph * g
     return true;
 }
 
-static void single_m1_destroy(backend_context * c) {
+void single_m1_destroy(backend_context * c) {
     delete c->m1_plan_ptr;
     c->m1_plan_ptr = nullptr;
     c->m1_plan_graph = nullptr;
 }
 
-static bool single_m1_try_execute(backend_context * c, ggml_cgraph * graph) {
+bool single_m1_try_execute(backend_context * c, ggml_cgraph * graph) {
     if (!single_m1_enabled()) return false;
     if (!c->m1_plan_ptr) c->m1_plan_ptr = new SingleM1GraphPlan{};
     if (c->m1_plan_graph != graph || !single_m1_cache_matches((*c->m1_plan_ptr), graph)) {
@@ -459,3 +463,5 @@ static bool single_m1_try_execute(backend_context * c, ggml_cgraph * graph) {
     }
     return true;
 }
+
+} // namespace kunlun_backend

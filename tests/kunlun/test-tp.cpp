@@ -3,7 +3,7 @@
 #include "ggml-alloc.h"
 #include "ggml-backend.h"
 #include "ggml-kunlun.h"
-#include "../ggml-impl.h"
+#include "ggml-impl.h"
 #include <kunlun/k200.h>
 #include <cstdio>
 #include <cstdlib>

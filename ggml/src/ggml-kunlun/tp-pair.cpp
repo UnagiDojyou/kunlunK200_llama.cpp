@@ -1,3 +1,7 @@
+#include "tp-internal.h"
+
+namespace kunlun_backend {
+
 int tp_pair_execute(TPGroupExecutor * g,ggml_tensor ** a,ggml_tensor ** b) {
     if(!tp_ffn_enabled())return 0;
     for(int d=0;d<2;++d)if(!tp_q4_tensor(a[d],d) || !tp_q4_tensor(b[d],d) ||
@@ -17,7 +21,6 @@ int tp_pair_execute(TPGroupExecutor * g,ggml_tensor ** a,ggml_tensor ** b) {
         (unsigned long long)submitted_at[0],(unsigned long long)submitted_at[1],(unsigned long long)tp_now());
     return 1;
 }
-
 
 bool tp_gate_glu_execute(TPGroupExecutor * g,ggml_cgraph ** graphs,
         const ggml_backend_meta_node_descriptor * desc,size_t i) {
@@ -134,3 +137,5 @@ bool tp_gate_glu_execute(TPGroupExecutor * g,ggml_cgraph ** graphs,
     ++g->gate_glu_calls[rows==1?0:1];
     return true;
 }
+
+} // namespace kunlun_backend

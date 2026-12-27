@@ -1,3 +1,7 @@
+#include "ggml-kunlun-internal.h"
+
+namespace kunlun_backend {
+
 // Fast fused async Prefill execution for Kunlun K200 Single-PD (-sm none)
 // Matches full-M Llama 7B layers (M >= 16) + optional attn-only last layer on resident
 // 8-port interleaved W8 weights and executes asynchronously via kunlun::pp_prefill_execute().
@@ -321,7 +325,7 @@ static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePP
     return true;
 }
 
-static bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int & start_node_out) {
+bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int & start_node_out) {
     start_node_out = 0;
     if (!single_pp_enabled()) return false;
     const int id = c->id;
@@ -417,3 +421,5 @@ static bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int 
     start_node_out = plan.start_after_node;
     return true;
 }
+
+} // namespace kunlun_backend

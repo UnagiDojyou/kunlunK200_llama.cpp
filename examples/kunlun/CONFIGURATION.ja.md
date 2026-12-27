@@ -1,4 +1,4 @@
-# K200 の設定と回帰試験（Step 1b）
+# K200 の設定と回帰試験（Step 2b）
 
 通常利用の設定、既定値、対応 Split は [DEFAULTS.md](../../DEFAULTS.md) にまとめた。旧設定への別名は用意しない。新しいプロファイル名の誤りや不正なトレースレベルはモデルのロード前に拒否する。
 
@@ -10,7 +10,37 @@
 
 `gu` は旧 gu_2_28、`gud` は旧 gud_2_28 に相当する。W4 への変換時に行単位の誤差から行列全体の NMSE を計算する。0.02 以下なら W4、超過時は理由付きエラーとなる。両プロファイルとも既定で W8 退避を禁止する。構造体から明示的に許可した場合だけサイズ照会の段階で W8 の領域を予約する。予約に失敗したら転送を開始しない。転送に失敗したハンドルは公開しない。
 
-## 試験
+## 実機 CTest
+
+通常ビルドは `-DGGML_KUNLUN=ON -DLLAMA_BUILD_TESTS=ON -DK200_MODEL=/path/to/llama2-7b-q4_0.gguf` を指定する。機器がない場合は通常の CTest で終了値 77 を skip とする。モデルがなければモデルを使う試験のみ skip する。必須ジョブは `-DK200_REQUIRE_DEVICE=ON` を追加し、必ず `cmake --build "$B" --target k200-required` を実行する。XRE の場所は `XRE`、温度ログの出力先は `K200_TEST_LOG_DIR` で指定する。
+
+- `ctest --test-dir "$B" --show-only=json-v1 -L K200_REQUIRED` で10件の実行引数とラベルを確認できる。1PD は k200_pd0、2PD は k200_pd0 と k200_pd1 を排他利用する。別々の CTest プロセス間では同じ PD のジョブを並行実行しない。
+- `tests/kunlun/required.py` が登録、実行引数、排他、JUnit 結果を検査する。1件でも未登録・無効・skip・失敗なら必須ジョブは失敗する。通常構成の負例は `python3 tests/kunlun/test-required.py "$B"` で機器を使用せず再現できる。
+- FFN と Layer の単体試験は元のスケール・ニブル検査に対応する Micro32Bank を直接設定する。これは GGML 部品単体の参照計算であり、ref モデルの Tensor split は従来どおり拒否する。既定 V7 の実効経路は実モデルの PP512・TG128 と精度試験で別途確認する。
+- サンプルは examples/kunlun、実機検査と品質計測は tools/kunlun-validation、CTest と回帰検査は tests/kunlun に置く。ライブラリ単体では KUNLUN_BUILD_TESTS と KUNLUN_BUILD_BENCHMARKS を個別に選択できる。
+
+## インストール経路
+
+ベンダー SDK のパスを設定し、未使用のディレクトリを各変数に割り当てる。システム版の CTest はインストールした温度ガードを使う。
+
+```sh
+cmake -S vendor/KunlunK200 -B "$LIB_B" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX"
+cmake --build "$LIB_B" -j8
+cmake --install "$LIB_B"
+cmake -S . -B "$SYS" -DCMAKE_BUILD_TYPE=Release -DGGML_KUNLUN=ON -DKUNLUN_USE_SYSTEM_LIBRARY=ON -DCMAKE_PREFIX_PATH="$PREFIX" -DLLAMA_BUILD_TESTS=ON -DK200_MODEL="$MODEL" -DK200_REQUIRE_DEVICE=ON
+export GGML_KUNLUN_TRACE=2
+unset KUNLUN_KERNEL_DIR
+cmake --build "$SYS" --target k200-required
+log="$SYS/Testing/Temporary/LastTest.log"
+python3 tests/kunlun/test-package.py "$SYS" "$PREFIX" "$log"
+cp "$log" "$OUT/installed.log"
+cp -r "$PREFIX/lib/kunlunk200/kernels" "$ALTERNATE"
+KUNLUN_KERNEL_DIR="$ALTERNATE" cmake --build "$SYS" --target k200-required
+python3 tests/kunlun/test-package.py "$SYS" "$PREFIX" "$log" --override "$ALTERNATE"
+cp "$log" "$OUT/override.log"
+```
+
+## 追加試験
 
 `B` はソース直下のビルド、`MODEL` は対象 GGUF、`PROMPT` は Step 0 の自由生成用入力、`OUT` は検証用の出力先とする。実機試験は同一の温度監視ディレクトリを使い、1件ずつ実行する。
 
@@ -18,12 +48,12 @@
 export K200_TEST_LOG_DIR="$OUT/thermal"
 export KUNLUN_KERNEL_DIR="$B/kunlunk200/lib/kunlunk200/kernels"
 guard=vendor/KunlunK200/tools/thermal-guard.py
-python3 examples/kunlun/test-env.py
+python3 tests/kunlun/test-env.py
 ctest --test-dir "$B" -R '^kunlun-config-host$' --output-on-failure
 python3 "$guard" --name device --seconds 300 -- "$B/bin/kunlun-config-test" --device
 python3 "$guard" --name capacity --seconds 300 -- "$B/bin/kunlun-config-test" --capacity "$MODEL"
-python3 examples/kunlun/test-profiles.py --bench "$B/bin/llama-bench" --model "$MODEL" --output "$OUT"
-python3 examples/kunlun/test-reload.py "$OUT/reload" --check-w8-decode --smoke "$B/bin/kunlun-llm-smoke" --model "$MODEL" --prompt "$PROMPT"
+python3 tests/kunlun/test-profiles.py --bench "$B/bin/llama-bench" --model "$MODEL" --output "$OUT"
+python3 tests/kunlun/test-reload.py "$OUT/reload" --check-w8-decode --smoke "$B/bin/kunlun-llm-smoke" --model "$MODEL" --prompt "$PROMPT"
 ```
 
 ホスト試験は層 1、2、28、29 の gate、up、down と、0.02 の直前・等値・直後を検査する。実機試験は閾値を変更せず、外れ値を含む Q4 ブロックを転送する。逐次再ロードは単独実行と同一 PD での両順序を比較する。位相タグは試験プログラムの `K200_TEST_PROFILE_PHASE` が供給する。通常利用では設定不要。

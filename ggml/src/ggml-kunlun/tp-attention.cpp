@@ -1,3 +1,7 @@
+#include "tp-internal.h"
+
+namespace kunlun_backend {
+
 bool tp_attention_enabled() {
     return tp_ffn_enabled() && current().backend.tp_attention;
 }
@@ -96,3 +100,5 @@ kunlun::FlashInspection tp_flash_inspection(ggml_backend_t b) {
     for(int d=0;d<2;++d)if(b && ggml_backend_get_device(b)==&devices[d])return kunlun::flash_inspection(((backend_context*)b->context)->attention);
     return {};
 }
+
+} // namespace kunlun_backend

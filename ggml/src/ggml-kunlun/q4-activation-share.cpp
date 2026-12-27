@@ -1,3 +1,7 @@
+#include "ggml-kunlun-internal.h"
+
+namespace kunlun_backend {
+
 // Graph-local ownership of explicitly prepared activation snapshots.
 // The tensor object + graph/group generation owns identity; data addresses only
 // validate the footprint and detect writes. No lease survives graph_compute.
@@ -95,48 +99,5 @@ bool activation_matmul(backend_context * c,int id,void * y,const kunlun::CommonQ
     }
     declined("prepared-contract-or-L3");a.lease[id].reset();return false;
 }
-struct ActivationGraphScope {
-    backend_context * c;
-#ifdef K200_DIAGNOSTIC_HOOKS
-    kunlun::CommonQ4ActivationStatistics before[2]{};
-    std::string phase;
-#endif
-    explicit ActivationGraphScope(backend_context * owner,ggml_cgraph * graph):c(owner) {
-        K200_DIAG_SCOPE(activation_diag,"xpu.activation","plan","");
-        auto & a=c->activation;
-#ifdef K200_DIAGNOSTIC_HOOKS
-        if(a.profile) {
-            const char * p=kunlun::execution_option(kunlun::ExecutionOption::profile_phase);phase=p?p:"other";
-            for(int id=0;id<2;++id)before[id]=c->common[id].activation_statistics();
-        }
-#endif
-        if(!a.enabled)return;
-        activation_clear(c);a.remaining.clear();
-        ++a.graphs;
-        for(int i=0;i<ggml_graph_n_nodes(graph);++i) {
-            auto * t=ggml_graph_node(graph,i);
-            if(activation_candidate(c,t))++a.remaining[t->src[1]];
-        }
-    }
-    ~ActivationGraphScope(){
-#ifdef K200_DIAGNOSTIC_HOOKS
-        if(c->activation.profile)for(int id=0;id<2;++id) {
-            auto after=c->common[id].activation_statistics();auto & total=c->activation.phase_quant[id][phase];
-            total.prepare_calls+=after.prepare_calls-before[id].prepare_calls;
-            total.quantized_chunks+=after.quantized_chunks-before[id].quantized_chunks;
-            total.quant_kernel_launches+=after.quant_kernel_launches-before[id].quant_kernel_launches;
-            total.prepared_matmuls+=after.prepared_matmuls-before[id].prepared_matmuls;
-            total.quantization_ns+=after.quantization_ns-before[id].quantization_ns;
-            total.preparation_ns+=after.preparation_ns-before[id].preparation_ns;
-            total.hbm_activation_bytes=std::max(total.hbm_activation_bytes,after.hbm_activation_bytes);
-        }
-#endif
-        K200_DIAG_SCOPE(activation_diag,"xpu.activation","graph_release","");
-        if(c->activation.enabled){activation_clear(c);c->activation.remaining.clear();}
-    }
-};
-struct ActivationMatmulScope {
-    backend_context * c;const ggml_tensor * t;
-    ActivationMatmulScope(backend_context * owner,ggml_tensor * node):c(owner),t(node){activation_begin(c,node);}
-    ~ActivationMatmulScope(){activation_end(c,t);}
-};
+
+} // namespace kunlun_backend

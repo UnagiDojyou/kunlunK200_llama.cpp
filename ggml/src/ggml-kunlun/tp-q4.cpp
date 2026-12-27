@@ -1,6 +1,10 @@
-uint64_t tp_now(){return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
-void tp_record(TPGroupExecutor * g,ggml_kunlun_tp_phase phase,uint64_t begin){auto & p=g->contexts[0]->tp_profile;p.ns[phase]+=tp_now()-begin;++p.calls[phase];}
-constexpr bool tp_serial() { return false; }
+#include "tp-internal.h"
+
+namespace kunlun_backend {
+
+uint64_t tp_now() {return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
+void tp_record(TPGroupExecutor * g,ggml_kunlun_tp_phase phase,uint64_t begin) {auto & p=g->contexts[0]->tp_profile;p.ns[phase]+=tp_now()-begin;++p.calls[phase];}
+
 bool tp_ffn_enabled() {
     return tp_enabled() && current().backend.tp_ffn;
 }
@@ -65,8 +69,8 @@ bool tp_prepare_inputs(TPGroupExecutor * g,ggml_tensor ** t) {
     if(fresh)tp_record(g,k==2048?TP_WO_QUANT:(k==5504?TP_DOWN_QUANT:TP_GATE_QUANT),begin);
     return true;
 }
-static bool tp_pp_run(TPGroupExecutor *g,ggml_tensor **out,ggml_tensor **src,
-        const kunlun::CommonQ4Weight **w,const kunlun::CommonQ4Weight **up=nullptr) {
+bool tp_pp_run(TPGroupExecutor *g,ggml_tensor **out,ggml_tensor **src,
+        const kunlun::CommonQ4Weight **w,const kunlun::CommonQ4Weight **up) {
     const int rows=out[0]->ne[1];
     if(!g->v7pp || tp_serial() || (rows!=512 && rows!=256 && rows!=128))return false;
     for(int d=0;d<2;++d)if(!w[d]->v7_wave60() || (up && !up[d]->v7_wave60()) ||
@@ -165,8 +169,7 @@ kunlun::CommonQ4Statistics tp_common_statistics(ggml_backend_t b) {
     return {};
 }
 
-#include "tp-pair.inc"
-bool tp_allreduce_profile(void * opaque,ggml_tensor ** tensors){auto * g=(TPGroupExecutor *)opaque;auto begin=tp_now();bool ok=tp_allreduce(opaque,tensors);if(ok)tp_record(g,TP_SUM,begin);return ok;}
+bool tp_allreduce_profile(void * opaque,ggml_tensor ** tensors) {auto * g=(TPGroupExecutor *)opaque;auto begin=tp_now();bool ok=tp_allreduce(opaque,tensors);if(ok)tp_record(g,TP_SUM,begin);return ok;}
 bool tp_allreduce_ready(void * opaque,ggml_tensor ** t) {
     auto * g=(TPGroupExecutor *)opaque;
     const auto begin=tp_now();
@@ -175,7 +178,7 @@ bool tp_allreduce_ready(void * opaque,ggml_tensor ** t) {
     if (ok && tp_ffn_enabled()) tp_record(g,TP_SUM,begin);
     return ok;
 }
-ggml_kunlun_tp_profile tp_profile_query(ggml_backend_t b){std::lock_guard<std::recursive_mutex> lock(runtime_mutex);for(int d=0;d<2;++d)if(b && ggml_backend_get_device(b)==&devices[d])return ((backend_context *)b->context)->tp_profile;return {};}
+ggml_kunlun_tp_profile tp_profile_query(ggml_backend_t b) {std::lock_guard<std::recursive_mutex> lock(runtime_mutex);for(int d=0;d<2;++d)if(b && ggml_backend_get_device(b)==&devices[d])return ((backend_context *)b->context)->tp_profile;return {};}
 
 kunlun::CommonQ4ActivationStatistics tp_activation_statistics(ggml_backend_t b) {
     std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
@@ -183,4 +186,4 @@ kunlun::CommonQ4ActivationStatistics tp_activation_statistics(ggml_backend_t b) 
     return {};
 }
 
-#include "tp-attention.inc"
+} // namespace kunlun_backend

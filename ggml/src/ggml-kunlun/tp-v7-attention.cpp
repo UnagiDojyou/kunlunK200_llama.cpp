@@ -1,5 +1,9 @@
+#include "tp-internal.h"
+
+namespace kunlun_backend {
+
 // Llama 2 first chunk. Reject arbitrary position layouts and noncausal masks.
-static bool tp_v7_attn(TPGroupExecutor *g,ggml_cgraph **graphs,const ggml_backend_meta_node_descriptor *desc,size_t i,size_t n) {
+bool tp_v7_attn(TPGroupExecutor *g,ggml_cgraph **graphs,const ggml_backend_meta_node_descriptor *desc,size_t i,size_t n) {
     if(!g->v7pp || tp_serial() || !tp_attention_enabled() || i+18>=n)return false;
     auto *first=ggml_graph_node(graphs[0],i);
     const int m=first->ne[1];
@@ -78,3 +82,5 @@ static bool tp_v7_attn(TPGroupExecutor *g,ggml_cgraph **graphs,const ggml_backen
     g->parallel_nodes+=19;
     return true;
 }
+
+} // namespace kunlun_backend

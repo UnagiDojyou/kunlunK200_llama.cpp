@@ -19,14 +19,14 @@ def short(path):
 def is_test(path):
     name = short(path)
     return (name.startswith(("L/bench/", "L/examples/", "L/tools/", "examples/kunlun/",
-                             "tools/kunlun-", "ggml/src/ggml-kunlun/test-"))
+                             "tools/kunlun-", "tests/kunlun/", "L/tests/"))
             or name == "tools/llama-bench/kunlun_guarded_runner.py")
 
 
 def sources():
     for root in [ROOT / "src", ROOT / "include", ROOT / "ggml/src", ROOT / "ggml/include",
                  ROOT / "common", LIB / "src", LIB / "include", LIB / "kernels",
-                 LIB / "bench", LIB / "examples", LIB / "tools", ROOT / "tools", HERE]:
+                 LIB / "bench", LIB / "tests", ROOT / "examples/kunlun", LIB / "examples", LIB / "tools", ROOT / "tools", HERE]:
         for path in root.rglob("*"):
             if path.suffix not in SUFFIXES | {".py", ".sh"} or not path.is_file():
                 continue
@@ -36,7 +36,7 @@ def sources():
 
 
 def main():
-    with (HERE / "env-vars.csv").open(encoding="utf-8") as f:
+    with (ROOT / "examples/kunlun/env-vars.csv").open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     if len(rows) != len({r["env_var"] for r in rows}):
         raise ValueError("duplicate ledger keys")
@@ -65,7 +65,7 @@ def main():
         assert row["新名称"] == "kunlun::ExecutionOption::" + key and "C++" in row["判断"]
         assert row["唯一の読取元"] == row["C++参照先"]
     expected = dict(scoped, profile_phase=phase)
-    enum = (LIB / "include/kunlun/execution-options.inc").read_text()
+    enum = (LIB / "include/kunlun/execution-options.h").read_text()
     body = re.search(r"enum\s+class\s+ExecutionOption\s*\{([^}]+)\}", enum)[1]
     declared = set(re.findall(r"\b\w+\b", body))
     assert declared == expected.keys(), declared ^ expected.keys()
@@ -82,7 +82,7 @@ def main():
         data = path.read_text(errors="replace")
         refs = set(re.findall(r"\bExecutionOption\s*::\s*(\w+)", data))
         if is_test(path):
-            if name.startswith("tools/") and ("OptionScope" in data or refs):
+            if name.startswith("tools/") and not name.startswith("tools/kunlun-validation/") and ("OptionScope" in data or refs):
                 errors.append((name, "tool injection"))
             for key in re.findall(r"\bK200_TEST_\w+", data):
                 inputs[key].add(short(path))
@@ -90,7 +90,7 @@ def main():
                 comparisons[key].add(short(path))
             continue
         if "OptionScope" in data and short(path) not in (
-                "L/include/kunlun/execution-options.inc", "L/src/k200.cpp"):
+                "L/include/kunlun/execution-options.h", "L/src/k200.cpp"):
             errors.append((name, "production scope injection"))
         for key in refs:
             uses[key].add(short(path))
@@ -123,8 +123,8 @@ def main():
     check_paths(inputs, tests, "唯一の読取元")
     # Pin isolated measurement inputs with matching legacy suffixes.
     probes = {
-        "TP_TRANSPORT_CHECK": {"ggml/src/ggml-kunlun/test-ffn.cpp"},
-        "TP_ACCURACY_TRACE": {"ggml/src/ggml-kunlun/test-layer.cpp"},
+        "TP_TRANSPORT_CHECK": {"tests/kunlun/test-ffn.cpp"},
+        "TP_ACCURACY_TRACE": {"tests/kunlun/test-layer.cpp"},
         "Q4_ACT_PROFILE": {"tools/kunlun-mac-dma/audit-stage.cpp", "tools/kunlun-profiling/audit.cpp"},
     }
     for suffix, paths in probes.items():

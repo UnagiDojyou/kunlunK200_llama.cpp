@@ -1,5 +1,4 @@
-#define KUNLUN_FFN_TEST_NO_MAIN
-#include "test-ffn.cpp"
+#include "ffn-fixture.h"
 #include <string>
 #include <map>
 #include <algorithm>
@@ -130,6 +129,7 @@ static void layer_single_parts(LayerGraph & g) {
 #include "attention-validation.inc"
 #include "negative-validation.inc"
 int main(int argc,char ** argv){
+    ggml_kunlun::ConfigScope config(reference_config());
     std::setvbuf(stdout,nullptr,_IOLBF,0);REQUIRE(argc>=3);int m=std::atoi(argv[2]),layers=argc>3?std::atoi(argv[3]):1;REQUIRE((m==1 || m==128) && layers>0 && layers<=32);
     bool placement=argc>4 && !std::strcmp(argv[4],"placement"),attention=argc>4 && !std::strcmp(argv[4],"attention");
     LayerData data(argv[1],layers);auto initial_hbm=hbm();
@@ -174,7 +174,22 @@ int main(int argc,char ** argv){
     if(m==1 && !placement)packed_attention(tp,data);
     {LayerGraph a(tp,m,0,37,!attention),b(single,m,0,37,!attention);if(placement){std::printf("PLACEMENT_RESULT %d\n",(int)a.placed);return 0;}
         std::vector<float> first;for(int rep=0;rep<(layers>2?1:3);++rep){auto before=kunlun::statistics();auto cpu=std::clock();double sm=b.compute();double scpu=1000.0*(std::clock()-cpu)/CLOCKS_PER_SEC;using Profile=ggml_kunlun_tp_profile (*)(ggml_backend_t);auto query=(Profile)ggml_backend_reg_get_proc_address(ggml_backend_kunlun_reg(),"ggml_backend_kunlun_tp_profile");REQUIRE(query);auto * child=ggml_backend_meta_simple_backend(tp.backend,0);using QS=kunlun::CommonQ4TPStatistics (*)(ggml_backend_t);auto quant_query=(QS)ggml_backend_reg_get_proc_address(ggml_backend_kunlun_reg(),"ggml_backend_kunlun_tp_quant_statistics");REQUIRE(quant_query);auto q0=quant_query(child);auto p0=query(child);auto wire0=transport();cpu=std::clock();double tm=a.compute();double tcpu=1000.0*(std::clock()-cpu)/CLOCKS_PER_SEC;auto p1=query(child);auto q1=quant_query(child);std::printf("LAYER_QUANT M=%d rep=%d global_prepare_ms=%.6f max_ms=%.6f max_rounds=%llu max_p2p=%llu max_bytes=%llu\n",m,rep,(q1.prepare_ns-q0.prepare_ns)/1e6,(q1.max_ns-q0.max_ns)/1e6,(unsigned long long)(q1.max_collectives-q0.max_collectives),(unsigned long long)(q1.peer_copies-q0.peer_copies),(unsigned long long)(q1.peer_bytes-q0.peer_bytes));auto after=kunlun::statistics();auto wire1=transport();
-            if(rep>0){unsigned long long calls=layers*(m==1?(attention?6:12):(attention?4:8)),bytes=layers*(m==1?(attention?33792ull:68608ull):(attention?4227072ull:8519680ull));
+            if (rep > 0) {
+                unsigned long long calls = 0, bytes = 0;
+                for (const auto & stage : a.stages) {
+                    // Aligned M1 WO exchanges two complete 2048-float inputs once
+                    // instead of exchanging two sets of quantization peaks.
+                    const auto * flat = stage.at("attn_flat");
+                    const auto addr0 = (uintptr_t)ggml_backend_meta_tensor_child(flat, 0)->data;
+                    const auto addr1 = (uintptr_t)ggml_backend_meta_tensor_child(flat, 1)->data;
+                    const bool shared = m == 1 && ((addr0 | addr1) & 255) == 0;
+                    calls += m == 128 ? 4 : shared ? 4 : 6;
+                    bytes += m == 128 ? 4227072 : shared ? 49152 : 33792;
+                    if (!attention) {
+                        calls += m == 128 ? 4 : 6;
+                        bytes += m == 128 ? 4292608 : 34816;
+                    }
+                }
                 REQUIRE(wire1[0]-wire0[0]==calls && wire1[1]-wire0[1]==bytes && wire1[2]==wire0[2] && wire1[3]==wire0[3]);
                 std::printf("LAYER_TRANSPORT M=%d rep=%d SSE_calls=%llu SSE_bytes=%llu Host_calls=0 Host_bytes=0\n",m,rep,calls,bytes);
             }

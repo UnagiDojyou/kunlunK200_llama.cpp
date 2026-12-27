@@ -1,14 +1,18 @@
+#include "tp-internal.h"
+
+namespace kunlun_backend {
+
 // Fast fused async M=1 Decode execution for Kunlun K200 Tensor Parallel (2 PDs)
 // Reduces host waits from ~650/tok -> 65/tok and eliminates KV_MAX full scans.
 
 static bool tp_m1_fast_enabled() { return current().backend.fast_m1; }
 
-static const ggml_tensor * tp_m1_root(const ggml_tensor * t) {
+const ggml_tensor * tp_m1_root(const ggml_tensor * t) {
     while (t && t->view_src) t = t->view_src;
     return t;
 }
 
-static void tp_m1_invalidate_q8(TPGroupExecutor * g, const ggml_tensor * t, int d) {
+void tp_m1_invalidate_q8(TPGroupExecutor * g, const ggml_tensor * t, int d) {
     if (!g->m1_q8_data[d]) return;
     uintptr_t dst = (uintptr_t)t->data;
     uintptr_t src = (uintptr_t)g->m1_q8_data[d];
@@ -20,7 +24,7 @@ static void tp_m1_invalidate_q8(TPGroupExecutor * g, const ggml_tensor * t, int 
     }
 }
 
-static void tp_m1_flush_deferred_sum(TPGroupExecutor * g) {
+void tp_m1_flush_deferred_sum(TPGroupExecutor * g) {
     if (!g->m1_deferred_partial[0] && !g->m1_deferred_partial[1]) return;
     for (int d = 0; d < 2; ++d) {
         if (!g->m1_deferred_partial[d]) continue;
@@ -38,7 +42,7 @@ static void tp_m1_flush_deferred_sum(TPGroupExecutor * g) {
     if (!g->drain()) GGML_ABORT("KUNLUN TP M1: flush deferred sum drain failed");
 }
 
-static void tp_m1_sync_before_legacy(TPGroupExecutor * g) {
+void tp_m1_sync_before_legacy(TPGroupExecutor * g) {
     tp_m1_flush_deferred_sum(g);
     if (g->pending[0] || g->pending[1]) {
         if (!g->drain()) GGML_ABORT("KUNLUN TP M1: drain before legacy op failed");
@@ -58,7 +62,7 @@ static int tp_m1_layer_index(TPGroupExecutor * g, void * k_cache, void * v_cache
 }
 
 // Hook 2A/2B: Fused (optional SUM) + Residual ADD + RMS_NORM + MUL + Q8_0 (D=4096, M=1)
-static int tp_m1_rms_chain_execute(TPGroupExecutor * g, ggml_cgraph ** graphs,
+int tp_m1_rms_chain_execute(TPGroupExecutor * g, ggml_cgraph ** graphs,
                                    const ggml_backend_meta_node_descriptor * desc, size_t i, size_t n) {
     if (!tp_m1_fast_enabled() || tp_serial()) return 0;
     ggml_tensor * t0 = ggml_graph_node(graphs[0], i);
@@ -170,7 +174,7 @@ static int tp_m1_rms_chain_execute(TPGroupExecutor * g, ggml_cgraph ** graphs,
 }
 
 // Hook 3: Fused Attention Block: MM_Q + MM_K + MM_V + ROPE_Q + ROPE_K + SET_K + SET_V + FLASH_ATTN_EXT (M=1, H=16, D=128)
-static int tp_m1_attn_block_execute(TPGroupExecutor * g, ggml_cgraph ** graphs,
+int tp_m1_attn_block_execute(TPGroupExecutor * g, ggml_cgraph ** graphs,
                                     const ggml_backend_meta_node_descriptor * /*desc*/, size_t i, size_t n) {
     if (!tp_m1_fast_enabled() || tp_serial()) return 0;
     ggml_tensor * first0 = ggml_graph_node(graphs[0], i);
@@ -343,7 +347,7 @@ static int tp_m1_attn_block_execute(TPGroupExecutor * g, ggml_cgraph ** graphs,
 }
 
 // Hook 4: Fused Gate + Up (super96 pair GEMV) + SwiGLU + Q8_0 (M=1, N=5504, K=4096)
-static int tp_m1_gate_up_glu_execute(TPGroupExecutor * g, ggml_cgraph ** graphs,
+int tp_m1_gate_up_glu_execute(TPGroupExecutor * g, ggml_cgraph ** graphs,
                                      const ggml_backend_meta_node_descriptor * desc, size_t i, size_t n) {
     if (!tp_m1_fast_enabled() || tp_serial() || i + 2 >= n) return 0;
     ggml_tensor * mm[2][2], * glu[2];
@@ -403,7 +407,7 @@ static int tp_m1_gate_up_glu_execute(TPGroupExecutor * g, ggml_cgraph ** graphs,
 }
 
 // Hook 5: Single M=1 v7 Q4_0 GEMV (WO 4096x2048, Down 4096x5504, or any v7-ready M=1 MUL_MAT!)
-static int tp_m1_single_gemv_execute(TPGroupExecutor * g, ggml_tensor ** t) {
+int tp_m1_single_gemv_execute(TPGroupExecutor * g, ggml_tensor ** t) {
     if (!tp_m1_fast_enabled() || tp_serial()) return 0;
     if (t[0]->op != GGML_OP_MUL_MAT || t[1]->op != GGML_OP_MUL_MAT) return 0;
     const kunlun::CommonQ4Weight * ws[2];
@@ -448,7 +452,7 @@ static int tp_m1_ffn_layer_index(TPGroupExecutor * g, const void * wg0) {
     return -1;
 }
 
-static void tp_m1_try_compile_group(TPGroupExecutor * g, TPPreflightGroup & entry,
+void tp_m1_try_compile_group(TPGroupExecutor * g, TPPreflightGroup & entry,
                                     ggml_cgraph ** graphs, const ggml_backend_meta_node_descriptor * desc, size_t n) {
     entry.m1_plan = {};
     entry.m1_plan.kind = M1PlanKind::NONE;
@@ -693,7 +697,7 @@ static void tp_m1_try_compile_group(TPGroupExecutor * g, TPPreflightGroup & entr
     }
 }
 
-static bool tp_m1_run_compiled_group(TPGroupExecutor * g, const TPPreflightGroup & entry,
+bool tp_m1_run_compiled_group(TPGroupExecutor * g, const TPPreflightGroup & entry,
                                      ggml_cgraph ** graphs, size_t n) {
     const auto & p = entry.m1_plan;
     if (graphs[1] != entry.other || entry.nodes[0].size() != n) return false;
@@ -851,7 +855,6 @@ static bool tp_m1_run_compiled_group(TPGroupExecutor * g, const TPPreflightGroup
     }
     return false;
 }
-
 
 // Whole-graph 2-PD V7 Prefill fast path (M = 128, 256, 512, pos0 = 0, 32 layers + M=1 or M=512 tail)!
 // Uses 14 MiB L3 SRAM activation placement, 100% async CDNN pair-LUT dequant, and full-duplex P2P AllReduce.
@@ -1340,14 +1343,13 @@ static bool tp_pp_try_execute_full_graph(
 // Whole-graph 2-PD M1 Decode fast path!
 // Eliminates ALL per-group meta overhead (325 std::vectors/tok), ALL 65 dispatch/join round-trips,
 // AND keeps all 64 intermediate residuals 100% in L3 SRAM (zero HBM2 residual traffic across 32 layers)!
-static ggml_status tp_compute_full_graph(
+ggml_status tp_compute_full_graph(
     void * comm_ctx,
     const ggml_cgraph * logical_graph,
     ggml_cgraph ** graphs0,
     ggml_cgraph ** graphs1,
     size_t n_subgraphs,
-    uint64_t graph_generation)
-{
+    uint64_t graph_generation) {
     (void)logical_graph;
     auto * g = static_cast<TPGroupExecutor *>(comm_ctx);
     if (!g) return GGML_STATUS_ABORTED;
@@ -1789,3 +1791,5 @@ static ggml_status tp_compute_full_graph(
     g->groups += fp.n_subgraphs;
     return GGML_STATUS_SUCCESS;
 }
+
+} // namespace kunlun_backend

@@ -43,3 +43,7 @@ else()
     endif()
     add_subdirectory(results)
 endif()
+
+if (GGML_KUNLUN)
+    add_subdirectory(kunlun-validation)
+endif()

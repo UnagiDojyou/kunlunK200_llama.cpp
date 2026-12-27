@@ -1,6 +1,8 @@
 option(KUNLUN_USE_SYSTEM_LIBRARY "Use an installed KunlunK200 package instead of the submodule" OFF)
 if(KUNLUN_USE_SYSTEM_LIBRARY)
     find_package(KunlunK200 0.7.24 CONFIG REQUIRED)
+    set_property(TARGET KunlunK200::kunlunk200 PROPERTY IMPORTED_GLOBAL TRUE)
+    message(STATUS "KunlunK200 package: ${KunlunK200_CONFIG}")
 elseif(NOT TARGET KunlunK200::kunlunk200)
     set(kunlun_source "${CMAKE_CURRENT_SOURCE_DIR}/../../../vendor/KunlunK200")
     if(NOT EXISTS "${kunlun_source}/CMakeLists.txt")
@@ -8,23 +10,20 @@ elseif(NOT TARGET KunlunK200::kunlunk200)
     endif()
     add_subdirectory("${kunlun_source}" "${CMAKE_BINARY_DIR}/kunlunk200")
 endif()
-ggml_add_backend_library(ggml-kunlun ggml-kunlun.cpp)
+ggml_add_backend_library(ggml-kunlun
+    ggml-kunlun.cpp
+    q4-activation-share.cpp
+    q4-gate-up-pair.cpp
+    attention.cpp
+    llama7b-single-m1-decode.cpp
+    llama7b-single-pp-prefill.cpp
+    tp-executor.cpp
+    tp-q4.cpp
+    tp-pair.cpp
+    tp-attention.cpp
+    tp-m1-decode.cpp
+    tp-v7-attention.cpp
+)
 target_link_libraries(ggml-kunlun PRIVATE KunlunK200::kunlunk200)
-
-option(GGML_KUNLUN_TP_TESTS "Build the opt-in Kunlun Tensor Parallel foundation test" OFF)
-if(GGML_KUNLUN_TP_TESTS)
-    add_executable(test-kunlun-tp test-tp.cpp)
-    target_link_libraries(test-kunlun-tp PRIVATE ggml ggml-kunlun KunlunK200::kunlunk200)
-endif()
-
-if(GGML_KUNLUN_TP_TESTS)
-    add_executable(test-kunlun-ffn test-ffn.cpp)
-    target_include_directories(test-kunlun-ffn PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../src")
-    target_link_libraries(test-kunlun-ffn PRIVATE llama ggml ggml-kunlun KunlunK200::kunlunk200)
-endif()
-
-if(GGML_KUNLUN_TP_TESTS)
-    add_executable(test-kunlun-layer test-layer.cpp)
-    target_include_directories(test-kunlun-layer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../src")
-    target_link_libraries(test-kunlun-layer PRIVATE llama ggml ggml-kunlun KunlunK200::kunlunk200)
-endif()
+# Only GGML_BACKEND_API and explicitly exported configuration entry points cross the DSO boundary.
+set_target_properties(ggml-kunlun PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)

@@ -1,3 +1,7 @@
+#include "ggml-kunlun-internal.h"
+
+namespace kunlun_backend {
+
 // Follow the Q/K projection of this model, including reshape/view chains.
 static bool projection_neox(const ggml_tensor * node, int id) {
     while (node && (node->op == GGML_OP_RESHAPE || node->op == GGML_OP_VIEW ||
@@ -115,3 +119,5 @@ void attention_compute(backend_context *ctx,ggml_tensor *t) {
     std::string shape=op+"|"+std::to_string(t->ne[0])+"x"+std::to_string(t->ne[1])+"x"+std::to_string(t->ne[2]);
     if(!ctx->attention_shapes[shape]++)std::fprintf(stderr,"KUNLUN Attention PD%d op=%s shape=%s device_resident=1\n",ctx->id,op.c_str(),shape.c_str());
 }
+
+} // namespace kunlun_backend

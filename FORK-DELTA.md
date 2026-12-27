@@ -27,6 +27,6 @@
 
 ## 再確認
 
-- python3 examples/kunlun/test-core-boundary.py で静的検査。デバイス登録と従来のモデルサイズ表記を区別する。
+- python3 tests/kunlun/test-core-boundary.py で静的検査。デバイス登録と従来のモデルサイズ表記を区別する。
 - 実機では XRE と XDNN の共有ライブラリの探索パスを設定し、同スクリプトに --logs 新規出力先 --model GGUF --before 旧ビルド --after 新ビルド を渡す。温度ガード下で逆順、単一デバイス、不均等分割、非対応プロファイル、非対応コンテキストを確認する。通常の PP128・TG8 は時刻だけを除いた Meta イベントの順序、再利用、子グラフ数と CPU 演算数を比較する。--logs だけなら既存ログを再検証する。
 - test-env.py、kunlun-config-host、kunlun-config-test --device、test-profiles.py で設定の所有元・グループ拒否・固定時点・ロード拒否を検査する。OFF ビルドは SDK 指定のない独立ディレクトリで作成し、ctest -N の試験名とリンク先を確認する。
