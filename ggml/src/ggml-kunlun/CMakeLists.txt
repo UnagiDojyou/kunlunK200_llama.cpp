@@ -1,6 +1,6 @@
 option(KUNLUN_USE_SYSTEM_LIBRARY "Use an installed KunlunK200 package instead of the submodule" OFF)
 if(KUNLUN_USE_SYSTEM_LIBRARY)
-    find_package(KunlunK200 0.7.24 CONFIG REQUIRED)
+    find_package(KunlunK200 0.8.0 CONFIG REQUIRED)
     set_property(TARGET KunlunK200::kunlunk200 PROPERTY IMPORTED_GLOBAL TRUE)
     message(STATUS "KunlunK200 package: ${KunlunK200_CONFIG}")
 elseif(NOT TARGET KunlunK200::kunlunk200)

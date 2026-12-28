@@ -14,4 +14,4 @@ CPU fallback calls use worker 0 only. Its elapsed time is not the sum of all wor
 
 measurement_cache.py binds cached test results to command/flags, executable and host-library SHA256, and small input-fixture SHA256. Model size/mtime are included in the cache identity; full model and kernel-image SHA256 must additionally be fixed and recorded in the build manifest. Changing a shared library must invalidate old test results even when the executable path and bytes are unchanged.
 
-Raw logs, CSV/JSON observations, models, SDKs and compiled observers belong in the external result directory and must not be committed here. See [backend configuration and ownership](../../docs/backend/kunlun-q4-activation-sharing.md).
+Raw logs, CSV/JSON observations, models, SDKs and compiled observers belong in the external result directory and must not be committed here. See [backend configuration and ownership](../../docs/backend/kunlun/reports/kunlun-q4-activation-sharing.md).
