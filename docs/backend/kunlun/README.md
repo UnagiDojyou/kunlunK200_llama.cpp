@@ -47,7 +47,7 @@
 ### 実機検証範囲と CTest
 
 - **検証対象モデル・環境**: x86_64 Ubuntu、Kunlun K200 2 PD（PD0 / PD1）、Llama 2 7B Q4_0（Q6_K 出力、F16 KV、FlashAttention ON）。
-- **CTest 必須実機ジョブ（`k200-required`、全 11 件）**: `-DK200_REQUIRE_DEVICE=ON -DK200_MODEL=<GGUF>` で構成し、`K200必須` / `K200_REQUIRED` / `1PD` / `2PD` ラベルおよび `RESOURCE_LOCK`（1PD=`k200_pd0`、2PD=`k200_pd0;k200_pd1`）により同一 PD の排他実行を保証する。未登録・全 skip・モデル欠落はいずれも失敗扱いとなる。
+- **CTest 必須実機ジョブ（`k200-required`、全 12 件）**: `-DK200_REQUIRE_DEVICE=ON -DK200_MODEL=<GGUF>` で構成し、`K200必須` / `K200_REQUIRED` / `1PD` / `2PD` ラベルおよび `RESOURCE_LOCK`（1PD=`k200_pd0`、2PD=`k200_pd0;k200_pd1`）により同一 PD の排他実行を保証する。未登録・全 skip・モデル欠落はいずれも失敗扱いとなる。
 - **ホスト・静的検査**: `tests/kunlun/test-core-boundary.py`（コア境界）、`tests/kunlun/test-env.py`（環境変数台帳・単一所有権）、`kunlun-config-host`（設定パース・固定）、`tests/kunlun/test-required.py`（fail-closed 必須ゲート）、`tests/kunlun/test-profiles.py`（負例 19 件）、`tests/kunlun/test-w8-paths.py`（W8 実効経路）、`tests/kunlun/test-package.py`（インストール済みパッケージ・`.so`・カーネル実パス検証）。
 - **温度安全ガード**: すべての実機試験は `k200-thermal-guard`（`vendor/KunlunK200/tools/thermal-guard.py`）配下で実行し、80 °C 超過時に `K200_TEST_LOG_DIR/THERMAL_ABORT` を作成して停止・再開抑止を行う。
 

@@ -14,9 +14,10 @@
 
 通常ビルドは `-DGGML_KUNLUN=ON -DLLAMA_BUILD_TESTS=ON -DK200_MODEL=/path/to/llama2-7b-q4_0.gguf` を指定する。機器がない場合は通常の CTest で終了値 77 を skip とする。モデルがなければモデルを使う試験のみ skip する。必須ジョブは `-DK200_REQUIRE_DEVICE=ON` を追加し、必ず `cmake --build "$B" --target k200-required` を実行する。XRE の場所は `XRE`、温度ログの出力先は `K200_TEST_LOG_DIR` で指定する。
 
-- `ctest --test-dir "$B" --show-only=json-v1 -L K200_REQUIRED` で11件の実行引数とラベルを確認できる。1PD は k200_pd0、2PD は k200_pd0 と k200_pd1 を排他利用する。別々の CTest プロセス間では同じ PD のジョブを並行実行しない。
+- `ctest --test-dir "$B" --show-only=json-v1 -L K200_REQUIRED` で12件の実行引数とラベルを確認できる。1PD は k200_pd0、2PD は k200_pd0 と k200_pd1 を排他利用する。別々の CTest プロセス間では同じ PD のジョブを並行実行しない。
 - `tests/kunlun/required.py` が登録、実行引数、排他、JUnit 結果を検査する。1件でも未登録・無効・skip・失敗なら必須ジョブは失敗する。通常構成の負例は `python3 tests/kunlun/test-required.py "$B"` で機器を使用せず再現できる。
 - 1PD の `kunlun-kv-restore` は V7 で高速 M=1 と通常の複数行書き込みを切り替え、状態復元前後と位置 0 からの再開時に logits がビット単位で一致することを検査する。
+- 2PD の `kunlun-tp-prefill` は L3 の上限を試験内で 12 MiB に設定し、M=1 と 128・256・512 行の処理を切り替えて logits の再現性を確認する。TP の高速プリフィルは 14 MiB の連続した L3 領域を確保できない場合に限り、各 PD の HBM に同じサイズの作業領域を確保して再利用する。
 - FFN と Layer の単体試験は元のスケール・ニブル検査に対応する Micro32Bank を直接設定する。これは GGML 部品単体の参照計算であり、ref モデルの Tensor split は従来どおり拒否する。既定 V7 の実効経路は実モデルの PP512・TG128 と精度試験で別途確認する。
 - サンプルは examples/kunlun、実機検査と品質計測は tools/kunlun-validation、CTest と回帰検査は tests/kunlun に置く。ライブラリ単体では KUNLUN_BUILD_TESTS と KUNLUN_BUILD_BENCHMARKS を個別に選択できる。
 

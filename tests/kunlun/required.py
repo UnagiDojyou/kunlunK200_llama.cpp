@@ -6,7 +6,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 build = Path(sys.argv[1]).resolve()
-expected = {"kunlun-tp", "kunlun-tp-generic", "kunlun-capacity", "kunlun-config-device", "kunlun-kv-restore"}
+expected = {"kunlun-tp", "kunlun-tp-generic", "kunlun-capacity", "kunlun-config-device", "kunlun-kv-restore", "kunlun-tp-prefill"}
 for kind in ("ffn-single", "ffn", "layer"):
     expected.update(f"kunlun-{kind}-m{m}" for m in (1, 128))
 ctest = ["ctest", "--test-dir", str(build), "-L", "^K200_REQUIRED$"]
@@ -26,7 +26,7 @@ for test in tests:
     command = test["command"]
     if len(command) < 7 or command[3] != ("1" if single else "2") or command[5] != name:
         sys.exit(f"Invalid K200 wrapper for {name}")
-    if "layer" in name or "ffn" in name or name in ("kunlun-capacity", "kunlun-kv-restore"):
+    if "layer" in name or "ffn" in name or name in ("kunlun-capacity", "kunlun-kv-restore", "kunlun-tp-prefill"):
         args = command[7:]
         if name == "kunlun-capacity":
             args = args[1:]
