@@ -337,6 +337,9 @@ int tp_m1_attn_block_execute(TPGroupExecutor * g, ggml_cgraph ** graphs,
                                q_tmp, k_tmp, v_tmp,
                                pos_t[d]->data, pos_host, 2048,
                                scale, freq_base, freq_scale, /*write_wo_q8=*/true, 0);
+        const int64_t kv_row = pos_host;
+        kunlun::kv_max_mark_rows(d, k_cache[d]->data, &kv_row, 1);
+        kunlun::kv_max_mark_rows(d, v_cache[d]->data, &kv_row, 1);
         g->m1_q8_data[d] = fa[d]->data;
         g->m1_q8_n[d] = 2048;
         g->pending[d] = true;
@@ -759,6 +762,13 @@ bool tp_m1_run_compiled_group(TPGroupExecutor * g, const TPPreflightGroup & entr
             wo_dst0, p.wwo[0]);
         kunlun::m1_wait_device(0);
         g->pd1_worker.join_task();
+        {
+            const int64_t kv_row = pos_val;
+            for (int d = 0; d < 2; ++d) {
+                kunlun::kv_max_mark_rows(d, p.k_cache_t[d]->data, &kv_row, 1);
+                kunlun::kv_max_mark_rows(d, p.v_cache_t[d]->data, &kv_row, 1);
+            }
+        }
         g->m1_deferred_partial[0] = g->m1_deferred_partial[1] = nullptr;
         g->m1_deferred_src[0] = g->m1_deferred_src[1] = nullptr;
         g->m1_partial_in_buf[0] = g->m1_partial_in_buf[1] = true;
@@ -798,6 +808,13 @@ bool tp_m1_run_compiled_group(TPGroupExecutor * g, const TPPreflightGroup & entr
             wo_dst0, p.wwo[0]);
         kunlun::m1_wait_device(0);
         g->pd1_worker.join_task();
+        {
+            const int64_t kv_row = pos_host;
+            for (int d = 0; d < 2; ++d) {
+                kunlun::kv_max_mark_rows(d, p.k_cache_t[d]->data, &kv_row, 1);
+                kunlun::kv_max_mark_rows(d, p.v_cache_t[d]->data, &kv_row, 1);
+            }
+        }
         g->m1_deferred_partial[0] = g->m1_deferred_partial[1] = nullptr;
         g->m1_deferred_src[0] = g->m1_deferred_src[1] = nullptr;
         g->m1_partial_in_buf[0] = g->m1_partial_in_buf[1] = true;
@@ -1780,6 +1797,17 @@ ggml_status tp_compute_full_graph(
                     fg_t[5] += (t_end - t_start);
                     ++fg_n;
                 }
+            }
+        }
+    }
+
+    {
+        const int64_t kv_row = pos_val;
+        for (size_t li = 0; li < n_layers; ++li) {
+            const auto & ap = fp.groups[li * 2];
+            for (int d = 0; d < 2; ++d) {
+                kunlun::kv_max_mark_rows(d, ap.k_cache_t[d]->data, &kv_row, 1);
+                kunlun::kv_max_mark_rows(d, ap.v_cache_t[d]->data, &kv_row, 1);
             }
         }
     }

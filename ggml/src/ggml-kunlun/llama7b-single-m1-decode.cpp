@@ -461,6 +461,11 @@ bool single_m1_try_execute(backend_context * c, ggml_cgraph * graph) {
         get_rows_compute(c, p.post_norm_get_rows);
         kunlun::q6_k_matmul(c->q6[id], id, p.logits_t->data, *p.w_out, p.post_norm_get_rows->data, 1);
     }
+    const int64_t kv_row = pos_host;
+    for (const auto & lp : p.layers) {
+        kunlun::kv_max_mark_rows(id, lp.k_cache_t->data, &kv_row, 1);
+        kunlun::kv_max_mark_rows(id, lp.v_cache_t->data, &kv_row, 1);
+    }
     return true;
 }
 

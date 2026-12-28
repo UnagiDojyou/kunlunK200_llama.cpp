@@ -9,7 +9,7 @@ add_executable(kunlun-config-test test-config.cpp)
 target_link_libraries(kunlun-config-test PRIVATE llama ggml ggml-kunlun KunlunK200::kunlunk200)
 add_test(NAME kunlun-config-host COMMAND kunlun-config-test)
 
-foreach(kind tp ffn layer)
+foreach(kind tp ffn layer kv-restore)
     add_executable(test-kunlun-${kind} test-${kind}.cpp)
     target_include_directories(test-kunlun-${kind} PRIVATE
         ../../src ../../ggml/src ../../ggml/src/ggml-kunlun)
@@ -37,6 +37,7 @@ endfunction()
 
 k200_test(kunlun-capacity 1 kunlun-config-test --capacity "${K200_MODEL}")
 k200_test(kunlun-config-device 2 kunlun-config-test --device)
+k200_test(kunlun-kv-restore 1 test-kunlun-kv-restore "${K200_MODEL}")
 k200_test(kunlun-tp 2 test-kunlun-tp)
 k200_test(kunlun-tp-generic 2 test-kunlun-tp --generic)
 foreach(m 1 128)
@@ -47,5 +48,5 @@ endforeach()
 
 add_custom_target(k200-required
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/required.py" "${CMAKE_BINARY_DIR}"
-    DEPENDS kunlun-config-test test-kunlun-tp test-kunlun-ffn test-kunlun-layer
+    DEPENDS kunlun-config-test test-kunlun-tp test-kunlun-ffn test-kunlun-layer test-kunlun-kv-restore
     USES_TERMINAL VERBATIM)
