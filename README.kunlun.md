@@ -40,5 +40,5 @@ The backend exposes a single weight-profile selector (`GGML_KUNLUN_WEIGHT_PROFIL
 - [docs/backend/kunlun/DEFAULTS.md](docs/backend/kunlun/DEFAULTS.md) (and [DEFAULTS.md](DEFAULTS.md)): runtime allowlist (1-to-1 with [examples/kunlun/env-vars.csv](examples/kunlun/env-vars.csv)) and `LLAMA_BENCH_MAIN_CPU`.
 - [FORK-DELTA.md](FORK-DELTA.md): minimal core boundary differences against upstream `llama.cpp` / GGML.
 - [ggml/src/ggml-kunlun/README.md](ggml/src/ggml-kunlun/README.md): concise implementer guide for the backend source directory.
-- [examples/kunlun/CONFIGURATION.ja.md](examples/kunlun/CONFIGURATION.ja.md): configuration structs, test injection, and verification commands.
+- [examples/kunlun/CONFIGURATION.md](examples/kunlun/CONFIGURATION.md): configuration structs, test injection, and verification commands.
 - `docs/backend/kunlun/reports/`: archived historical reports (each annotated with its target commit SHA).
