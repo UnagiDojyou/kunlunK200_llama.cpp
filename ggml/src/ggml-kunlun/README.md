@@ -14,4 +14,4 @@
 
 - `CMakeLists.txt` は既定で `vendor/KunlunK200` サブモジュールを `add_subdirectory` し、`-DKUNLUN_USE_SYSTEM_LIBRARY=ON` 時は `find_package(KunlunK200 0.8.0 CONFIG REQUIRED)` を使用する。アダプタ内にベンダー SDK ヘッダーや XPU カーネルソースは持たない。
 - 本ディレクトリ内で `getenv` を呼べるのは `ggml-kunlun.cpp`（allowlist 6 変数）のみ。テスト用 `K200_TEST_*` や旧環境変数の読取は禁止（`tests/kunlun/test-env.py` で強制）。
-- 単体・結合・実機 CTest は `tests/kunlun/`（必須 11 件、`k200-required`）、検証ツールは `tools/kunlun-validation/` に配置する。
+- 単体・結合・実機 CTest は `tests/kunlun/`（必須 12 件、`k200-required`）、検証ツールは `tools/kunlun-validation/` に配置する。

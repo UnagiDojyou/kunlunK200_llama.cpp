@@ -29,4 +29,4 @@
 
 - `python3 tests/kunlun/test-core-boundary.py` で静的検査（デバイス登録と従来のモデルサイズ表記を区別）。
 - `python3 tests/kunlun/test-env.py` で環境変数台帳・単一所有権・テスト変数隔離・ライブラリ内 `GGML_KUNLUN_*` ゼロを検査。
-- 実機では `k200-required` ターゲット（必須 CTest 11 件、`RESOURCE_LOCK` 排他）および `tests/kunlun/test-{profiles,w8-paths,package,required}.py` で検証する。OFF ビルドは SDK 指定のない独立ディレクトリで作成し、`ctest -N` に K200 試験が未登録であることを確認する。
+- 実機では `k200-required` ターゲット（必須 CTest 12 件、`RESOURCE_LOCK` 排他）および `tests/kunlun/test-{profiles,w8-paths,package,required}.py` で検証する。OFF ビルドは SDK 指定のない独立ディレクトリで作成し、`ctest -N` に K200 試験が未登録であることを確認する。
