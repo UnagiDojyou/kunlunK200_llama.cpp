@@ -2,11 +2,11 @@
 
 Repository: [UnagiDojyou/kunlunK200_llama.cpp](https://github.com/UnagiDojyou/kunlunK200_llama.cpp).
 
-This fork adds the Kunlun K200 (KL1) GGML backend. The independent userspace device library is pinned as the Git submodule [`vendor/KunlunK200`](vendor/KunlunK200) (`KunlunK200` 0.8.0, pinned SHA `f82578c949d2eb051f74f353b03e497eb2d5a3ce`, repository `UnagiDojyou/kunlunK200_lib`). The kernel driver belongs to the separate `kunlun_k200` fork.
+This fork adds the Kunlun K200 (KL1) GGML backend. The independent userspace device library is pinned as the Git submodule [`vendor/KunlunK200`](vendor/KunlunK200) (`KunlunK200` 0.8.0, pinned SHA `9dab91466558c8ee28ed30beb8c5f1f32bcb0fd8`, repository `UnagiDojyou/kunlunK200_lib`). The kernel driver belongs to the separate `UnagiDojyou/kunlunK200_Driver` repository.
 
 ## Build paths
 
-1. **Submodule build (`-DGGML_KUNLUN=ON`, default)**
+1. **Submodule build (`-DGGML_KUNLUN=ON`; default library source when Kunlun is enabled, while `GGML_KUNLUN` itself defaults to `OFF`)**
 
 ```bash
 git submodule update --init --recursive

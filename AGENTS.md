@@ -1,4 +1,42 @@
-# Instructions for llama.cpp
+# Instructions for kunlunK200_llama.cpp
+
+## Kunlun K200 Fork Policy (Mandatory)
+
+This repository is the private fork `UnagiDojyou/kunlunK200_llama.cpp` adding the Kunlun K200 (KL1) GGML backend. The rules in this section take precedence over the upstream `ggml-org/llama.cpp` contributor/PR rules below.
+
+- **Scope of upstream rules:** Follow upstream code and comment style (ASCII punctuation, concise comments, minimal invasive changes, reuse of existing infrastructure). Upstream PR-submission prohibitions (such as refusing to write commit messages or requiring upstream issue discussion) do **not** apply to this fork, because no upstream PRs are planned.
+- **Documentation language:** Write all repository documentation (READMEs, guides, specs, `FORK-DELTA.md`, `DEFAULTS.md`, `AGENTS.md`, and new reports) in **English**.
+
+### Architecture & Boundary Invariants (Do Not Break)
+
+1. **Generic core boundary:**
+   - Do **not** reintroduce `k200-diag.h` includes or `K200_DIAG_SCOPE`, `KUNLUN` / `KUNLUN0` / `KUNLUN1` device-name comparisons, direct `GGML_KUNLUN_*` environment-variable reads, or Llama 2 7B hardcoded checks into generic core files (`ggml/src/ggml-cpu/ggml-cpu.c`, `ggml/src/ggml-backend.cpp`, `ggml/src/ggml-backend-meta.cpp`, `src/llama*.cpp`, `src/models/llama.cpp`).
+   - Route any required backend-specific core coordination through `ggml_backend_execution_policy_v1` (defined in `ggml/src/ggml-backend-policy.h` / `src/llama-backend-policy.{h,cpp}`) and keep `FORK-DELTA.md` strictly synchronized with every core diff.
+2. **Configuration, environment variables, and 5 weight profiles:**
+   - Runtime environment variables are restricted to the allowlist in `docs/backend/kunlun/DEFAULTS.md` and `examples/kunlun/env-vars.csv` (single ownership: never read `GGML_KUNLUN_*` inside `vendor/KunlunK200`, and never duplicate-interpret an env var across both repositories).
+   - Keep all test-only environment variables under the `K200_TEST_*` prefix and never read them from production code.
+   - Keep Q4_0 weight selection unified under `GGML_KUNLUN_WEIGHT_PROFILE` (`v7` default, `ref`, `w8`, `gu`, `gud`). Freeze the requested profile **before the first size query** so sizing, handle creation, and upload share one decision, and store data-dependent transfer outcomes (NMSE `<= 0.02` selects W4; `> 0.02` evaluates allowed W8 fallback or returns a reasoned error) separately as the effective placement.
+   - Follow the profile/split support matrix in `docs/backend/kunlun/README.md`: reject unsupported model/split combinations, missing tensor names, or disallowed shapes for profile-scoped modes (`gu`, `gud`, disallowed `ref`/`w8` splits) **before weight load** with a reasoned error, while preserving documented per-weight fallback (`v7` default/CPU fallback and `w8` non-target weights on `v7`). Never call `std::abort()` or expose an incomplete handle on Q4 load, NMSE overflow, or capacity errors.
+   - Keep per-model state (such as `pp_w8_neox_active`) scoped to the model/instance rather than PD-global so sequential `W8 -> free -> V7` reloads on the same PD remain isolated.
+3. **Source layout, tests, and submodule discipline:**
+   - Do **not** add production `.inc` files back into `ggml/src/ggml-kunlun/`. Keep only a single concise implementer `README.md` directly inside `ggml/src/ggml-kunlun/`.
+   - Place K200 tests under `tests/` and register them in CTest with `RESOURCE_LOCK` serialization for tests sharing a PD. Keep `-DGGML_KUNLUN=OFF` completely free of SDK dependencies and K200 CTest registrations.
+   - Keep vendor SDKs, models, build outputs, and benchmark logs outside the repository.
+   - When updating `vendor/KunlunK200`, publish/commit the verified library SHA first, then update the submodule pin in this repository.
+
+### Required Verification Before Committing
+
+- **Docs-only changes:** Verify relative links, `python3 tests/kunlun/test-env.py` (when touching `DEFAULTS.md` or `examples/kunlun/env-vars.csv`), and `git diff --check`.
+- **Code, CMake, or test changes:**
+  - Static checks: `python3 tests/kunlun/test-core-boundary.py` and `python3 tests/kunlun/test-env.py`.
+  - `-DGGML_KUNLUN=OFF` (no SDK): builds cleanly, CPU tests pass, zero K200 tests registered in `ctest -N`.
+  - `-DGGML_KUNLUN=ON` (submodule): `k200-required` target (required CTests with `RESOURCE_LOCK`) and relevant hardware tests pass without unintended CPU fallback or thermal abort (`THERMAL_ABORT`).
+  - `-DGGML_KUNLUN=ON -DKUNLUN_USE_SYSTEM_LIBRARY=ON` (installed package): verify via `tests/kunlun/test-package.py` against a clean install prefix.
+- **Release / publish step (separate from local commits):** Push verified `vendor/KunlunK200` commits first, then update the submodule pin and `README.kunlun.md` pinned SHA in one parent commit.
+
+---
+
+# Instructions for llama.cpp (Upstream Reference)
 
 > [!IMPORTANT]
 >

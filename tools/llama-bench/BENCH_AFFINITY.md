@@ -5,7 +5,7 @@ CPU affinity pinning is an explicit opt-in feature for benchmarking and is never
 ## Explicit Pinning
 
 ```bash
-LLAMA_BENCH_MAIN_CPU=2 GGML_KUNLUN_Q4_GATE_UP_PAIR=0 \
+LLAMA_BENCH_MAIN_CPU=2 GGML_KUNLUN_WEIGHT_PROFILE=v7 \
   ./llama-bench -m <GGUF> -p 512 -n 128 -r 3 \
   -t 6 -b 512 -ub 128 -ctk f16 -ctv f16 -fa on \
   -ngl 99 -sm none -dev KUNLUN0 -mg 0 -o json
@@ -34,7 +34,6 @@ For standard performance runs, disable detailed Pair stats, SDK timers, and allo
 
 ## Benchmark-Only Diagnostics
 
-- `K200_BENCH_SWITCH=GGML_KUNLUN_Q4_GATE_UP_PAIR`, `K200_BENCH_SEQUENCE=0110` (or `1001`), and `-r 4` run a same-context paired comparison after prewarming both modes. Use the dedicated per-trial records rather than mixed-mode JSON averages.
 - `-p 0 -n 0 -pg 512,128` keeps KV after a real prefill and continues into token generation, which is a distinct workload from independent `-p 512 -n 128`.
 - `LLAMA_BENCH_SPLIT_TIMING=1` adds a host clock between PP and TG to record split timings during continuous runs. Keep it OFF for standard independent runs, and do not double-count total and split breakdowns.
 
@@ -53,7 +52,3 @@ Add this directory (from source) or `share/llama-bench` (after install) to Pytho
 ## Verification Tests
 
 Run `python3 -m unittest discover -s tools/llama-bench/tests -p "test_*.py" -v` for fail-closed policy and guard unit tests. On Linux, build and run `c++ -std=c++17 tools/llama-bench/tests/test-main-affinity.cpp -pthread -o <test>` to verify worker immutability and affinity restoration without launching any GPU kernels.
-
-## Gate/Up Auto Reference
-
-Gate/Up Pair runs automatically on supported graphs when unset or set to `auto` (same as `1`), falls back to legacy GEMV on `0`, and rejects empty or invalid values. CPU affinity remains an explicit benchmark-only opt-in and is never auto-pinned during normal inference. See `results/gate-up-auto-20261103/final-state.json` for the Auto baseline identifiers.
