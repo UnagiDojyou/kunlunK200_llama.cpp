@@ -7,6 +7,13 @@ namespace kunlun_backend {
 
 static bool tp_m1_fast_enabled() { return current().backend.fast_m1; }
 
+// The first execution of a graph builds the plans while running the split
+// kernels. Use those same kernels for the entire first token after a clear.
+// The fused path is a continuation and consumes the prefix's per-cluster peaks.
+static bool tp_m1_can_continue(int pos) {
+    return pos > 0 && pos < 2048;
+}
+
 const ggml_tensor * tp_m1_root(const ggml_tensor * t) {
     while (t && t->view_src) t = t->view_src;
     return t;
@@ -723,7 +730,7 @@ bool tp_m1_run_compiled_group(TPGroupExecutor * g, const TPPreflightGroup & entr
         g->m1_kv_idx_ptr = p.set_k_ids_t[0]->data;
         g->m1_pos_host = pos_val;
         g->m1_kv_slot_host = (k_slot == v_slot) ? k_slot : -1;
-        if (pos_val < 0 || pos_val >= 2048 || g->m1_kv_slot_host != (int64_t)pos_val) return false;
+        if (!tp_m1_can_continue(pos_val) || g->m1_kv_slot_host != (int64_t)pos_val) return false;
         if (pos_val + 1 > p.fa_k_t[0]->ne[1]) return false;
 
         auto run_embd = [&](int d) {
@@ -778,6 +785,7 @@ bool tp_m1_run_compiled_group(TPGroupExecutor * g, const TPPreflightGroup & entr
         return true;
     }
 
+    if (!tp_m1_can_continue(g->m1_pos_host)) return false;
     if (g->m1_deferred_partial[0] != p.partial_t[0] || g->m1_deferred_partial[1] != p.partial_t[1]) return false;
 
     const void * psrc0 = g->m1_deferred_src[0] ? g->m1_deferred_src[0] : p.partial_t[0]->data;
@@ -785,7 +793,7 @@ bool tp_m1_run_compiled_group(TPGroupExecutor * g, const TPPreflightGroup & entr
 
     if (p.kind == M1PlanKind::ATTN_GROUP) {
         const int pos_host = g->m1_pos_host;
-        if (pos_host < 0 || pos_host >= 2048 || g->m1_kv_slot_host != (int64_t)pos_host) return false;
+        if (g->m1_kv_slot_host != (int64_t)pos_host) return false;
         if (pos_host + 1 > p.fa_k_t[0]->ne[1]) return false;
         void * wo_dst0 = kunlun::m1_partial_buf(g->m1[0], 0);
         void * wo_dst1 = kunlun::m1_partial_buf(g->m1[1], 1);
@@ -1440,7 +1448,7 @@ ggml_status tp_compute_full_graph(
             if (kunlun::wait() != 0) return GGML_STATUS_ABORTED;
         }
     }
-    if (pos_val < 0 || pos_val >= 2048 || k_slot != v_slot || k_slot != (int64_t)pos_val) return GGML_STATUS_ABORTED;
+    if (!tp_m1_can_continue(pos_val) || k_slot != v_slot || k_slot != (int64_t)pos_val) return GGML_STATUS_ABORTED;
     if (pos_val + 1 > p0.fa_k_t[0]->ne[1]) return GGML_STATUS_ABORTED;
     g->m1_pos_host = pos_val;
     g->m1_kv_slot_host = k_slot;
@@ -1789,6 +1797,16 @@ ggml_status tp_compute_full_graph(
                         g->m1[0], 0, p_lm.logits_t->data, pbuf0[1], lm_res_in, nw0[fp.n_subgraphs - 1], p_lm.eps,
                         *p_lm.w_out[0], 0, 63, peer0[1], 0u);
                 }
+                // Both PDs have finished attention. Overlap host-only KV bookkeeping
+                // with the final projection, which never reads the KV cache.
+                const int64_t kv_row = pos_val;
+                for (size_t layer = 0; layer < n_layers; ++layer) {
+                    const auto & kv = fp.groups[layer * 2];
+                    for (int d = 0; d < 2; ++d) {
+                        kunlun::kv_max_mark_rows(d, kv.k_cache_t[d]->data, &kv_row, 1);
+                        kunlun::kv_max_mark_rows(d, kv.v_cache_t[d]->data, &kv_row, 1);
+                    }
+                }
                 kunlun::m1_wait_device(0);
                 g->pd1_worker.join_task();
                 if (prof) {
@@ -1797,17 +1815,6 @@ ggml_status tp_compute_full_graph(
                     fg_t[5] += (t_end - t_start);
                     ++fg_n;
                 }
-            }
-        }
-    }
-
-    {
-        const int64_t kv_row = pos_val;
-        for (size_t li = 0; li < n_layers; ++li) {
-            const auto & ap = fp.groups[li * 2];
-            for (int d = 0; d < 2; ++d) {
-                kunlun::kv_max_mark_rows(d, ap.k_cache_t[d]->data, &kv_row, 1);
-                kunlun::kv_max_mark_rows(d, ap.v_cache_t[d]->data, &kv_row, 1);
             }
         }
     }

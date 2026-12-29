@@ -65,11 +65,28 @@ int main(int argc, char ** argv) {
         return std::vector<float>(logits, logits + vocab);
     };
 
-    // Cross the fused attention boundary, then reuse this context for several
-    // different prefill shapes and verify both the last row and the next token.
+    // Compare every vocabulary entry with the first decode in this context.
+    // Repeating only warm runs can hide a stale device state on the first token.
+    std::vector<std::vector<float>> fresh;
     for (int pos = 0; pos <= 128; ++pos) {
-        decode(pos, 1);
+        fresh.push_back(decode(pos, 1));
     }
+    auto replay = [&](int count) {
+        llama_memory_clear(llama_get_memory(ctx), true);
+        for (int pos = 0; pos < count; ++pos) {
+            const auto result = decode(pos, 1);
+            if (std::memcmp(result.data(), fresh[pos].data(), vocab * sizeof(float)) != 0) {
+                std::fprintf(stderr, "TP decode after clear differs at position %d\n", pos);
+                std::exit(1);
+            }
+        }
+    };
+    replay(5);
+    replay(129);
+    llama_memory_clear(llama_get_memory(ctx), true);
+    decode(0, 128);
+    replay(5);
+
     std::vector<std::vector<float>> reference;
     for (int pass = 0; pass < 2; ++pass) {
         size_t index = 0;
@@ -79,13 +96,14 @@ int main(int argc, char ** argv) {
                 auto result = step == 0 ? decode(0, rows) : decode(rows, 1);
                 if (pass == 0) {
                     reference.push_back(result);
-                } else {
-                    check(std::memcmp(result.data(), reference[index].data(), vocab * sizeof(float)) == 0,
-                          "logits changed after switching prefill lengths");
+                } else if (std::memcmp(result.data(), reference[index].data(), vocab * sizeof(float)) != 0) {
+                    std::fprintf(stderr, "TP prefill logits changed for %d rows, step %d\n", rows, step);
+                    std::exit(1);
                 }
                 ++index;
             }
         }
+        replay(129);
     }
     llama_batch_ext_free(batch);
     llama_free(ctx);

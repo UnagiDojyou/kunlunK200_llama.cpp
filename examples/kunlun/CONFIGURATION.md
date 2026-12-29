@@ -12,12 +12,14 @@ Runtime settings, defaults, and split support are summarized in [DEFAULTS.md](..
 
 ## Hardware CTest
 
+With `GGML_KUNLUN_TRACE=2`, sequenced TP transfers are timed at the graph level. Per-kernel timers would stall the host thread that submits the matching peer copy.
+
 For a standard build, pass `-DGGML_KUNLUN=ON -DLLAMA_BUILD_TESTS=ON -DK200_MODEL=/path/to/llama2-7b-q4_0.gguf`. Without a K200 device, standard CTest treats exit code 77 as skipped; without a model, only model-dependent tests are skipped. For required hardware runs, add `-DK200_REQUIRE_DEVICE=ON` and run `cmake --build "$B" --target k200-required`. Set `XRE` for the XRE location and `K200_TEST_LOG_DIR` for thermal guard logs.
 
 - Run `ctest --test-dir "$B" --show-only=json-v1 -L K200_REQUIRED` to inspect the 12 test invocations and labels. 1PD tests hold `k200_pd0` exclusively, and 2PD tests hold both `k200_pd0` and `k200_pd1`. Do not run concurrent CTest processes against the same PD.
 - `tests/kunlun/required.py` validates test registration, command arguments, resource locks, and JUnit results. Any missing, disabled, skipped, or failed test fails the required target. Negative cases for standard builds can be reproduced without hardware via `python3 tests/kunlun/test-required.py "$B"`.
 - The 1PD `kunlun-kv-restore` test switches between fast M=1 and standard multi-row KV writes under V7, verifying bit-exact logits across state restore and restart from position 0.
-- The 2PD `kunlun-tp-prefill` test sets the L3 limit to 12 MiB within the test and switches across M=1 and 128/256/512-row prefill to verify logit reproducibility. When TP fast prefill cannot allocate a contiguous 14 MiB L3 region, it allocates and reuses an equal-sized workspace in each PD's HBM.
+- The 2PD `kunlun-tp-prefill` test sets the L3 limit to 12 MiB within the test and switches across M=1 and 128/256/512-row prefill to verify logit reproducibility. After clearing the same context, it compares every logit against the first decode through position 128, including the switch between attention kernels. Position zero always uses the same split K200 kernels as a fresh graph. The fused decoder continues at position one using the per-cluster KV peaks written by those kernels. When TP fast prefill cannot allocate a contiguous 14 MiB L3 region, it allocates and reuses an equal-sized workspace in each PD's HBM.
 - The FFN and Layer unit tests configure `Micro32Bank` directly to match the original scale/nibble checks. This serves as a standalone GGML component reference; Tensor split for `ref` models remains rejected as before. Default V7 effective paths are verified separately via full-model PP512/TG128 and quality tests.
 - Examples reside in `examples/kunlun`, hardware validation and quality tools in `tools/kunlun-validation`, and CTest/regression scripts in `tests/kunlun`. Standalone library builds allow toggling `KUNLUN_BUILD_TESTS` and `KUNLUN_BUILD_BENCHMARKS` independently.
 
