@@ -10,6 +10,7 @@ struct BackendConfig {
     enum class Quantization { global, local };
     Quantization tp_quantization = Quantization::global;
     bool tp = true, tp_group = true, tp_ffn = true, tp_attention = true;
+    bool row_graph = false, layer_graph = false;
     bool fast_m1 = true, fast_pp = true;
     static __attribute__((visibility("default"))) BackendConfig parse(ggml_kunlun_reader read);
 };

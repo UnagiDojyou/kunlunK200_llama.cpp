@@ -17,6 +17,8 @@ struct SinglePPLayerPlan {
     const ggml_tensor * v_cache_t = nullptr;
     const ggml_tensor * pos_t = nullptr;
     const ggml_tensor * kv_slot_t = nullptr;
+    const ggml_tensor * v_slot_t = nullptr;
+    const ggml_tensor * mask_t = nullptr;
     float scale = 0.0f, freq_base = 0.0f, freq_scale = 0.0f;
     const ggml_tensor * ffn_norm_w = nullptr;
     float ffn_eps = 0.0f;
@@ -33,6 +35,7 @@ struct SinglePPGraphPlan {
     int n_nodes = 0;
     int M = 0;
     int start_after_node = 0;
+    bool gather_embedding = false;
     ggml_tensor * embd_t = nullptr;
     std::vector<SinglePPLayerPlan> layers;
     ggml_tensor * final_add_t = nullptr;
@@ -77,19 +80,24 @@ static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePP
         const auto * w = mm->src[0];
         if (!w || w->type != GGML_TYPE_Q4_0 || w->ne[0] != exp_k || w->ne[1] != exp_n || !w->extra) return nullptr;
         auto * parts = static_cast<const tensor_parts *>(w->extra);
-        if (!parts->common_weight[id] || (!parts->common_weight[id]->pp_w8_ready() && !parts->common_weight[id]->v7_wave60())) return nullptr;
+        if (parts->rows[id] != exp_n || !parts->common_weight[id] || (!parts->common_weight[id]->pp_w8_ready() && !parts->common_weight[id]->v7_wave60())) return nullptr;
         return parts->common_weight[id].get();
     };
 
     size_t pos = 0;
     ggml_tensor * embd = ggml_graph_node(graph, cidx[pos]);
-    if (embd->op != GGML_OP_GET_ROWS) return fail("expected GET_ROWS embd", pos);
-    if (!single_m1_plain_f32(embd, id) || embd->ne[0] != 4096 || embd->ne[1] < 16 || embd->ne[2] != 1 || embd->ne[3] != 1)
-        return fail("embd shape/M<16", pos);
-    const int M = (int)embd->ne[1];
+    out.gather_embedding = embd->op == GGML_OP_GET_ROWS;
+    if (out.gather_embedding) {
+        ++pos;
+    } else if (embd->op == GGML_OP_RMS_NORM && current().backend.layer_graph) {
+        embd = embd->src[0];
+    } else {
+        return fail("expected embedding or layer input", pos);
+    }
+    if (!single_m1_plain_f32(embd, id) || embd->ne[0] != 4096 || embd->ne[1] < 16 ||
+        embd->ne[2] != 1 || embd->ne[3] != 1) return fail("layer input layout", pos);
     out.embd_t = embd;
-    out.M = M;
-    ++pos;
+    const int M = out.M = (int)embd->ne[1];
 
     ggml_tensor * prev_res = embd;
     ggml_tensor * prev_down = nullptr;
@@ -188,6 +196,8 @@ static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePP
             pos = layer_start; break;
         }
         lp.kv_slot_t = ks;
+        lp.v_slot_t = vs;
+        lp.mask_t = fa->src[3];
 
         const ggml_tensor * kc = set_k;
         const ggml_tensor * vc = set_v;
@@ -300,7 +310,11 @@ static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePP
         if (lp.wg && lp.wu && lp.wg->pp_w4_ready() != lp.wu->pp_w4_ready())
             return fail("mixed W4/W8 gate/up", pos);
     }
-    if (out.layers.size() != 32) return fail("expected complete 32-layer graph", pos);
+    if (out.layers.size() != 32) {
+        if (!current().backend.layer_graph || out.layers.size() < 2 || out.layers.size() > 31 ||
+            (out.gather_embedding && (ended_with_attn_only || out.start_after_node != n_nodes)))
+            return fail("unsupported layer boundary", pos);
+    }
     if (ended_with_attn_only && out.start_after_node < n_nodes) {
         auto used_after = [&](const ggml_tensor * t) {
             if (!t) return false;
@@ -327,7 +341,7 @@ static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePP
 
 bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int & start_node_out) {
     start_node_out = 0;
-    if (!single_pp_enabled()) return false;
+    if (!single_pp_enabled() || current().backend.row_graph) return false;
     const int id = c->id;
 
     SinglePPGraphPlan plan;
@@ -357,7 +371,15 @@ bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int & start
         }
     }
     const int pos0 = pos_h[0];
-    if (pos0 < 0) return false;
+    if (pos0 < 0 || pos0 > INT_MAX - M) return false;
+    if (current().backend.layer_graph) {
+        if (!v7_causal_mask(L0.mask_t, pos0, M) || !v7_indices(L0.v_slot_t, pos0, M)) return false;
+        for (const auto & lp : plan.layers) {
+            if (lp.pos_t != L0.pos_t || lp.kv_slot_t != L0.kv_slot_t || lp.v_slot_t != L0.v_slot_t ||
+                lp.mask_t != L0.mask_t || lp.k_cache_t->ne[1] < pos0 + M || lp.v_cache_t->ne[1] < pos0 + M ||
+                lp.scale != L0.scale || lp.freq_base != L0.freq_base || lp.freq_scale != L0.freq_scale) return false;
+        }
+    }
     for (int r = 0; r < M; ++r) {
         if (pos_h[r] != pos0 + r) return false;
     }
@@ -371,7 +393,7 @@ bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int & start
         }
     }
 
-    get_rows_compute(c, plan.embd_t);
+    if (plan.gather_embedding) get_rows_compute(c, plan.embd_t);
 
     std::vector<kunlun::PPPrefillLayerSpec> specs(plan.layers.size());
     for (size_t i = 0; i < plan.layers.size(); ++i) {
@@ -419,6 +441,9 @@ bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int & start
     }
 
     start_node_out = plan.start_after_node;
+    if (plan.layers.back().attn_only && layer_pp_tail(c, graph, plan.layers.back().wo_out_t, plan.final_add_t)) {
+        start_node_out = plan.n_nodes;
+    }
     return true;
 }
 

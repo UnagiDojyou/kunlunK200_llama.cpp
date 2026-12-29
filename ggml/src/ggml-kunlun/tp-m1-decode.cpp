@@ -883,6 +883,54 @@ bool tp_m1_run_compiled_group(TPGroupExecutor * g, const TPPreflightGroup & entr
 
 // Whole-graph 2-PD V7 Prefill fast path (M = 128, 256, 512, pos0 = 0, 32 layers + M=1 or M=512 tail)!
 // Uses 14 MiB L3 SRAM activation placement, 100% async CDNN pair-LUT dequant, and full-duplex P2P AllReduce.
+void tp_run_pp_tail(TPGroupExecutor * g, const kunlun::TPPPrefillRunSpec & spec, int out_row,
+                    const ggml_tensor ** l31_ffn_nw, float l31_ffn_eps,
+                    const kunlun::CommonQ4Weight ** l31_wg, const kunlun::CommonQ4Weight ** l31_wu,
+                    bool l31_swap, const kunlun::CommonQ4Weight ** l31_wd,
+                    const ggml_tensor ** lm_nw, float lm_eps, const kunlun::Q6KWeight ** w_out,
+                    ggml_tensor * logits_t, bool row) {
+    for (int d = 0; d < 2; ++d) kunlun::m1_prepare_tp_lmhead(g->m1[d], d, *w_out[d]);
+    const size_t row_off = (size_t)out_row * 4096ULL * 4ULL;
+    const void * p1_0 = (const char *)spec.tail_wo_local[0] + row_off;
+    const void * p2_0 = (const char *)spec.tail_wo_peer[0]  + row_off;
+    const void * p1_1 = (const char *)spec.tail_wo_peer[1]  + row_off;
+    const void * p2_1 = (const char *)spec.tail_wo_local[1] + row_off;
+    const void * res0 = (const char *)spec.tail_res[0]      + row_off;
+    const void * res1 = (const char *)spec.tail_res[1]      + row_off;
+    void * l3r0 = kunlun::m1_l3_res_buf(g->m1[0], 0, 0);
+    void * l3r1 = kunlun::m1_l3_res_buf(g->m1[1], 1, 0);
+    void * dn0  = kunlun::m1_partial_buf(g->m1[0], 0);
+    void * dn1  = kunlun::m1_partial_buf(g->m1[1], 1);
+    void * pr0  = kunlun::m1_peer_recv_buffer(g->m1[0], 0);
+    void * pr1  = kunlun::m1_peer_recv_buffer(g->m1[1], 1);
+    void * lm_peer1 = kunlun::m1_lm_peer_buf(g->m1[1], 1);
+
+    g->pd1_worker.dispatch([&]() {
+        kunlun::m1_submit_ffn_group(
+            g->m1[1], 1, l3r1, p1_1, res1, l31_ffn_nw[1]->data, l31_ffn_eps,
+            l31_wg[1], l31_wu[1], l31_swap, dn1, l31_wd[1], 31, p2_1, 0u, 0u);
+        kunlun::m1_wait_device(1);
+    });
+    kunlun::m1_submit_ffn_group(
+        g->m1[0], 0, l3r0, p1_0, res0, l31_ffn_nw[0]->data, l31_ffn_eps,
+        l31_wg[0], l31_wu[0], l31_swap, dn0, l31_wd[0], 31, p2_0, 0u, 0u);
+    kunlun::m1_wait_device(0);
+    g->pd1_worker.join_task();
+
+    g->pd1_worker.dispatch([&]() {
+        kunlun::m1_peer_copy_direct(1, pr1, 0, dn0, 16384);
+        kunlun::m1_submit_tp_final_lmhead(
+            g->m1[1], 1, lm_peer1, pr1, l3r1, lm_nw[1]->data, lm_eps, *w_out[1], row ? 0 : 63, 62, dn1, 0u);
+        kunlun::m1_wait_device(1);
+    });
+    kunlun::m1_peer_copy_direct(0, pr0, 1, dn1, 16384);
+    kunlun::m1_submit_tp_final_lmhead(
+        g->m1[0], 0, logits_t->data, dn0, l3r0, lm_nw[0]->data, lm_eps, *w_out[0], 0, 63, pr0, 0u);
+    kunlun::m1_wait_device(0);
+    g->pd1_worker.join_task();
+    kunlun::m1_peer_copy_direct(0, (char *)logits_t->data + 16128 * 4, 1, lm_peer1, 15872 * 4);
+}
+
 static bool tp_pp_try_execute_full_graph(
     TPGroupExecutor * g,
     const ggml_cgraph * logical_graph,
@@ -1307,46 +1355,8 @@ static bool tp_pp_try_execute_full_graph(
     double t_pp3 = pp_prof ? pp_now() : 0.0;
     // 3. Execute tail (M=1 Layer 31 FFN + LMHead, OR M=512 Q6_K LMHead)
     if (tail_m1) {
-        for (int d = 0; d < 2; ++d) kunlun::m1_prepare_tp_lmhead(g->m1[d], d, *w_out[d]);
-        const size_t row_off = (size_t)out_row * 4096ULL * 4ULL;
-        const void * p1_0 = (const char *)spec.tail_wo_local[0] + row_off;
-        const void * p2_0 = (const char *)spec.tail_wo_peer[0]  + row_off;
-        const void * p1_1 = (const char *)spec.tail_wo_peer[1]  + row_off;
-        const void * p2_1 = (const char *)spec.tail_wo_local[1] + row_off;
-        const void * res0 = (const char *)spec.tail_res[0]      + row_off;
-        const void * res1 = (const char *)spec.tail_res[1]      + row_off;
-        void * l3r0 = kunlun::m1_l3_res_buf(g->m1[0], 0, 0);
-        void * l3r1 = kunlun::m1_l3_res_buf(g->m1[1], 1, 0);
-        void * dn0  = kunlun::m1_partial_buf(g->m1[0], 0);
-        void * dn1  = kunlun::m1_partial_buf(g->m1[1], 1);
-        void * pr0  = kunlun::m1_peer_recv_buffer(g->m1[0], 0);
-        void * pr1  = kunlun::m1_peer_recv_buffer(g->m1[1], 1);
-        void * lm_peer1 = kunlun::m1_lm_peer_buf(g->m1[1], 1);
-
-        g->pd1_worker.dispatch([&]() {
-            kunlun::m1_submit_ffn_group(
-                g->m1[1], 1, l3r1, p1_1, res1, l31_ffn_nw[1]->data, l31_ffn_eps,
-                l31_wg[1], l31_wu[1], l31_swap, dn1, l31_wd[1], 31, p2_1, 0u, 0u);
-            kunlun::m1_wait_device(1);
-        });
-        kunlun::m1_submit_ffn_group(
-            g->m1[0], 0, l3r0, p1_0, res0, l31_ffn_nw[0]->data, l31_ffn_eps,
-            l31_wg[0], l31_wu[0], l31_swap, dn0, l31_wd[0], 31, p2_0, 0u, 0u);
-        kunlun::m1_wait_device(0);
-        g->pd1_worker.join_task();
-
-        g->pd1_worker.dispatch([&]() {
-            kunlun::m1_peer_copy_direct(1, pr1, 0, dn0, 16384);
-            kunlun::m1_submit_tp_final_lmhead(
-                g->m1[1], 1, lm_peer1, pr1, l3r1, lm_nw[1]->data, lm_eps, *w_out[1], 63, 62, dn1, 0u);
-            kunlun::m1_wait_device(1);
-        });
-        kunlun::m1_peer_copy_direct(0, pr0, 1, dn1, 16384);
-        kunlun::m1_submit_tp_final_lmhead(
-            g->m1[0], 0, logits_t->data, dn0, l3r0, lm_nw[0]->data, lm_eps, *w_out[0], 0, 63, pr0, 0u);
-        kunlun::m1_wait_device(0);
-        g->pd1_worker.join_task();
-        kunlun::m1_peer_copy_direct(0, (char *)logits_t->data + 16128 * 4, 1, lm_peer1, 15872 * 4);
+        tp_run_pp_tail(g, spec, out_row, l31_ffn_nw, l31_ffn_eps, l31_wg, l31_wu, l31_swap,
+                       l31_wd, lm_nw, lm_eps, w_out, logits_t, false);
     } else {
         select(0);
         kunlun::q6_k_matmul(g->contexts[0]->q6[0], 0, logits_t->data, *w_out[0], lm_mul[0]->data, M);
@@ -1450,8 +1460,15 @@ ggml_status tp_compute_full_graph(
     }
     if (!tp_m1_can_continue(pos_val) || k_slot != v_slot || k_slot != (int64_t)pos_val) return GGML_STATUS_ABORTED;
     if (pos_val + 1 > p0.fa_k_t[0]->ne[1]) return GGML_STATUS_ABORTED;
+    return tp_run_decode(g, pos_val, false);
+}
+
+// Row graphs stage the embedding on both PDs and use local Q6 output shards.
+ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
+    auto & fp = g->full_decode;
+    const auto & p0 = fp.groups[0];
     g->m1_pos_host = pos_val;
-    g->m1_kv_slot_host = k_slot;
+    g->m1_kv_slot_host = pos_val;
 
     const bool prof = ((kunlun::device_config().trace >= 2));
     static double fg_t[6]{}; static int fg_n = 0;
@@ -1485,8 +1502,10 @@ ggml_status tp_compute_full_graph(
         }
         if (!done) get_rows_compute(g->contexts[d], p0.embd_t[d]);
     };
-    run_embd(0);
-    run_embd(1);
+    if (!row) {
+        run_embd(0);
+        run_embd(1);
+    }
     double t_embd = prof ? now_ms() : 0.0;
     if (prof) fg_t[0] += (t_embd - t_start);
 
@@ -1500,7 +1519,7 @@ ggml_status tp_compute_full_graph(
     static const bool env_rfw_long = true;
     static const bool env_push_p2p = true;
     const int ovl_max_pos = env_rfw_long ? 2048 : 128;
-    const bool use_ovl = env_qkv1 && env_ovl && env_rfw && (pos_val >= 0 && pos_val < ovl_max_pos);
+    const bool use_ovl = env_qkv1 && env_ovl && env_rfw && (pos_val > 0 && pos_val < ovl_max_pos);
     const size_t n_layers = (fp.n_subgraphs - 1) / 2;
     char * pbase0 = (char *)kunlun::m1_partial_buf(g->m1[0], 0);
     char * pbase1 = (char *)kunlun::m1_partial_buf(g->m1[1], 1);
@@ -1574,7 +1593,7 @@ ggml_status tp_compute_full_graph(
                 g->m1[1], 1, ap.layer_idx,
                 nullptr, nullptr, ap.embd_t[1]->data, nw1[0], ap.eps,
                 ap.wq[1], ap.wk[1], ap.wv[1],
-                ap.k_cache_t[1]->data, ap.v_cache_t[1]->data, ap.pos_t[1]->data, pos_val, 2048,
+                ap.k_cache_t[1]->data, ap.v_cache_t[1]->data, row ? nullptr : ap.pos_t[1]->data, pos_val, 2048,
                 ap.scale, ap.freq_base, ap.freq_scale,
                 pbuf1[0], ap.wwo[1], nullptr, 0u, seq_for(0));
         }
@@ -1650,7 +1669,7 @@ ggml_status tp_compute_full_graph(
                         g->m1[1], 1, apn.layer_idx,
                         a_res_out, pbuf1[1], a_res_in, nw1[(li + 1) * 2], apn.eps,
                         apn.wq[1], apn.wk[1], apn.wv[1],
-                        apn.k_cache_t[1]->data, apn.v_cache_t[1]->data, apn.pos_t[1]->data, pos_val, 2048,
+                        apn.k_cache_t[1]->data, apn.v_cache_t[1]->data, row ? nullptr : apn.pos_t[1]->data, pos_val, 2048,
                         apn.scale, apn.freq_base, apn.freq_scale,
                         pbuf1[0], apn.wwo[1], peer1[1], 0u, 0u);
                 }
@@ -1659,7 +1678,7 @@ ggml_status tp_compute_full_graph(
                 if (use_ovl) {
                     kunlun::m1_submit_tp_final_lmhead(
                         g->m1[1], 1, lm_peer1, pbuf1[1], lm_res_in, nw1[fp.n_subgraphs - 1], p_lm.eps,
-                        *p_lm.w_out[1], 63, 62, peer1[1], s_dn);
+                        *p_lm.w_out[1], row ? 0 : 63, 62, peer1[1], s_dn);
                     if (env_push_p2p) {
                         while (attn_done[0].load(std::memory_order_acquire) < (int)li + 1) {}
                         p2p_push(1, 1, 16384 + 64);
@@ -1670,7 +1689,7 @@ ggml_status tp_compute_full_graph(
                     p2p_recv(1, 1, 16384);
                     kunlun::m1_submit_tp_final_lmhead(
                         g->m1[1], 1, lm_peer1, pbuf1[1], lm_res_in, nw1[fp.n_subgraphs - 1], p_lm.eps,
-                        *p_lm.w_out[1], 63, 62, peer1[1], 0u);
+                        *p_lm.w_out[1], row ? 0 : 63, 62, peer1[1], 0u);
                 }
             }
         }
@@ -1689,7 +1708,7 @@ ggml_status tp_compute_full_graph(
                 g->m1[0], 0, ap.layer_idx,
                 nullptr, nullptr, ap.embd_t[0]->data, nw0[0], ap.eps,
                 ap.wq[0], ap.wk[0], ap.wv[0],
-                ap.k_cache_t[0]->data, ap.v_cache_t[0]->data, ap.pos_t[0]->data, pos_val, 2048,
+                ap.k_cache_t[0]->data, ap.v_cache_t[0]->data, row ? nullptr : ap.pos_t[0]->data, pos_val, 2048,
                 ap.scale, ap.freq_base, ap.freq_scale,
                 pbuf0[0], ap.wwo[0], nullptr, 0u, seq_for(0));
         }
@@ -1773,7 +1792,7 @@ ggml_status tp_compute_full_graph(
                         g->m1[0], 0, apn.layer_idx,
                         a_res_out, pbuf0[1], a_res_in, nw0[(li + 1) * 2], apn.eps,
                         apn.wq[0], apn.wk[0], apn.wv[0],
-                        apn.k_cache_t[0]->data, apn.v_cache_t[0]->data, apn.pos_t[0]->data, pos_val, 2048,
+                        apn.k_cache_t[0]->data, apn.v_cache_t[0]->data, row ? nullptr : apn.pos_t[0]->data, pos_val, 2048,
                         apn.scale, apn.freq_base, apn.freq_scale,
                         pbuf0[0], apn.wwo[0], peer0[1], 0u, 0u);
                     if (prof) { double t1 = now_ms(); fg_t[3] += (t1 - t0); t0 = t1; }

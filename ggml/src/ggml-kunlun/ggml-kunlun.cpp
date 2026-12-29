@@ -191,6 +191,15 @@ void * snapshot_model(const ggml_model_metadata & m, ggml_model_capabilities & c
     }
     caps.exclusive_placement = m.tensor || w.pp_w4();
     if (caps.exclusive_placement) validate_model(m);
+    if (m.devices == 2 && !m.single && !m.tensor && w.v7() && (!m.split || m.split[0] == m.split[1])) {
+        // Other models retain normal per-layer placement and per-op fallback.
+        try {
+            validate_model(m);
+            caps.primary_row_graph = config.backend.row_graph = m.row;
+            config.backend.layer_graph = !m.row;
+        } catch (const std::runtime_error &) {
+        }
+    }
     if (m.tensor) {
         caps.prefill_multiple = 128;
         caps.batch_placement = !std::strcmp(m.size_class, "7B") && !std::strcmp(m.file_type, "Q4_0");
@@ -1040,11 +1049,12 @@ ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
         single_m1_destroy(c); delete c; delete b;
     };
     iface.graph_compute = [](ggml_backend_t b, ggml_cgraph * graph) {
-        std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
         auto * c = (backend_context *)b->context;
         ggml_kunlun::ConfigScope bind(c->config);
         K200_DIAG_SCOPE(backend_diag,"xpu.graph","kunlun","",0,c->id);
-        if (single_m1_try_execute(c, graph)) return GGML_STATUS_SUCCESS;
+        if (c->config.backend.row_graph && row_try_execute(c, graph)) return GGML_STATUS_SUCCESS;
+        std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
+        if (!c->config.backend.row_graph && single_m1_try_execute(c, graph)) return GGML_STATUS_SUCCESS;
         int pp_start_node = 0;
         if (single_pp_try_execute(c, graph, pp_start_node)) {
             if (c->config.trace && c->config.weights.pp_w8()) ++c->w8_prefill;
@@ -1138,7 +1148,15 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
             p->common=use_common(t);p->q6=use_q6(t); p->k=t->ne[0];
             p->neox_rope_perm = (!c->type->split && p->common && p->k == 4096 && t->ne[1] == 4096 && (std::strstr(t->name, "attn_q.weight") || std::strstr(t->name, "attn_k.weight")));
             if (p->packed || p->native || p->common || p->q6) p->original.resize(ggml_nbytes(t));
-            if (c->type->split) { p->rows[0] = t->ne[1] * c->type->fraction; if(p->q6)p->rows[0]=p->rows[0]/32*32; p->rows[1] = t->ne[1] - p->rows[0]; }
+            if (c->type->split) {
+                p->rows[0] = t->ne[1] * c->type->fraction;
+                if (p->q6) {
+                    // The fused output kernel consumes complete 256-row tiles.
+                    p->rows[0] = current().backend.row_graph && p->rows[0] == 16000 ?
+                        63 * 256 : p->rows[0] / 32 * 32;
+                }
+                p->rows[1] = t->ne[1] - p->rows[0];
+            }
             else p->rows[c->type->id]=t->ne[1];
             try {
                 for (int d = 0; d < 2; ++d) {

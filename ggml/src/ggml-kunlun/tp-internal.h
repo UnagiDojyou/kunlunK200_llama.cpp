@@ -275,6 +275,13 @@ void tp_m1_try_compile_group(TPGroupExecutor * g, TPPreflightGroup & entry,
                                     ggml_cgraph ** graphs, const ggml_backend_meta_node_descriptor * desc, size_t n);
 bool tp_m1_run_compiled_group(TPGroupExecutor * g, const TPPreflightGroup & entry,
                                      ggml_cgraph ** graphs, size_t n);
+void tp_run_pp_tail(TPGroupExecutor * g, const kunlun::TPPPrefillRunSpec & spec, int out_row,
+                    const ggml_tensor ** l31_ffn_nw, float l31_ffn_eps,
+                    const kunlun::CommonQ4Weight ** l31_wg, const kunlun::CommonQ4Weight ** l31_wu,
+                    bool l31_swap, const kunlun::CommonQ4Weight ** l31_wd,
+                    const ggml_tensor ** lm_nw, float lm_eps, const kunlun::Q6KWeight ** w_out,
+                    ggml_tensor * logits_t, bool row);
+ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row);
 ggml_status tp_compute_full_graph(
     void * comm_ctx,
     const ggml_cgraph * logical_graph,

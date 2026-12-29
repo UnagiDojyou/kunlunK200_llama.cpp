@@ -32,6 +32,7 @@ struct ggml_execution_limits {
 struct ggml_model_capabilities {
     bool exclusive_placement = false;
     bool batch_placement = false;
+    bool primary_row_graph = false;
     uint32_t prefill_multiple = 1;
 };
 

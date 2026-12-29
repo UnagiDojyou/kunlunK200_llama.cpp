@@ -124,6 +124,7 @@ struct backend_context {
     std::map<int,size_t> glu_rows;
     kunlun::Q6KWorkspace q6[2];
     size_t q6_calls[2]={};
+    std::shared_ptr<struct RowGraph> row_graph;
     kunlun::M1DecodeWorkspace m1;
     kunlun::PPPrefillWorkspace pp;
     ggml_cgraph * m1_plan_graph = nullptr;
@@ -388,6 +389,10 @@ bool single_m1_meta_op(const ggml_tensor * t);
 const ggml_tensor * single_m1_root(const ggml_tensor * t);
 bool single_m1_plain_f32(const ggml_tensor * t, int id);
 void single_m1_destroy(backend_context * c);
+bool v7_indices(const ggml_tensor * t, int start, int m);
+bool v7_causal_mask(const ggml_tensor * mask, int pos, int m);
+bool layer_pp_tail(backend_context * c, ggml_cgraph * graph, const ggml_tensor * wo, const ggml_tensor * res);
+bool row_try_execute(backend_context * c, ggml_cgraph * graph);
 bool single_m1_try_execute(backend_context * c, ggml_cgraph * graph);
 bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int & start_node_out);
 bool supports_op(ggml_backend_dev_t, const ggml_tensor * t);

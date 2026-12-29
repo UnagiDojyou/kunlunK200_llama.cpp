@@ -19,6 +19,8 @@ Core queries an optional extension function `ggml_backend_execution_policy_v1` f
 | `src/llama-context.{h,cpp}` | `llama` owns graph placement/reuse, samplers, adapters, and input batches | Bulk placement for supported models with rebuild on failure, head output specification; rejects non-Meta ops, unsupported inputs, and state output in cooperative execution |
 | `src/llama-kv-cache.cpp` | Sequence operations and batch splitting belong to the KV cache | Prevents unsupported copy/shift/div/state I/O in cooperative execution, and processes trailing batches smaller than the device's minimum prefill rows as single tokens |
 
+The optional `primary_row_graph` capability in `ggml/src/ggml-backend-policy.h` lets `src/llama-model.cpp` keep activations and KV on the first device. Row buffer selection still uses the requested weight fractions. The default is disabled.
+
 ## Backend-Contained Responsibilities
 
 - `ordered_pair` and `validate_group` in `ggml/src/ggml-kunlun/ggml-kunlun.cpp` verify registered device pointers and ordering, as well as TP, Attention, FFN, group, and `GLOBAL` quantization requirements. `tp-executor.cpp` uses the same functions during communication setup. No legacy environment variables have been reintroduced.
