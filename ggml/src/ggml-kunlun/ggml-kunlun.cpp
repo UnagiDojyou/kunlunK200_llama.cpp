@@ -947,11 +947,11 @@ bool supports_op(ggml_backend_dev_t, const ggml_tensor * t) {
         return b && ggml_is_contiguous(b) && ggml_is_matrix(a) && ggml_is_matrix(b) && ggml_is_matrix(t) &&
             a->ne[0]==b->ne[0] && t->ne[0]==a->ne[1] && t->ne[1]==b->ne[1] &&
             (a->type == GGML_TYPE_Q4_0 || a->type == GGML_TYPE_F16 || a->type == GGML_TYPE_F32 || (use_q6(a)&&b->ne[1]<=512)) &&
-            a->ne[0] > 0 && a->ne[0] % 32 == 0 && a->ne[0] <= 16384 && a->ne[1] > 0 && a->ne[1] <= INT_MAX && b->ne[1] > 0 &&
+            a->ne[0] > 0 && a->ne[0] % 32 == 0 && (a->ne[0] <= 16384 || (a->type == GGML_TYPE_Q4_0 && use_common(a))) && a->ne[1] > 0 && a->ne[1] <= INT_MAX && b->ne[1] > 0 &&
             b->ne[1] <= INT_MAX / std::max<int64_t>(a->ne[1], 1) && b->type == GGML_TYPE_F32 && t->type == GGML_TYPE_F32 && !a->view_src &&
             ggml_nbytes(a) <= INT_MAX && ggml_nbytes(b) <= INT_MAX && ggml_nbytes(t) <= INT_MAX;
     }
-    if (a->type != GGML_TYPE_F32 || t->type != GGML_TYPE_F32 || t->ne[0] <= 0 || t->ne[0] > 16384 || ggml_nelements(t) <= 0 || ggml_nelements(t) > INT_MAX / 4) return false;
+    if (a->type != GGML_TYPE_F32 || t->type != GGML_TYPE_F32 || t->ne[0] <= 0 || t->ne[0] > 65536 || ggml_nelements(t) <= 0 || ggml_nelements(t) > INT_MAX / 4) return false;
     if (t->op == GGML_OP_RMS_NORM) {
         float epsilon; std::memcpy(&epsilon,t->op_params,4);
         return t->ne[0] > 0 && t->ne[0] <= 16384 && std::isfinite(epsilon) && epsilon > 0;

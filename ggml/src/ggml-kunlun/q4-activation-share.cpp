@@ -25,7 +25,7 @@ bool activation_candidate(backend_context * c, const ggml_tensor * t) {
         }
     }
     return x->type==GGML_TYPE_F32 && ggml_is_matrix(x) && ggml_is_contiguous(x) && x->data &&
-        x->ne[0]==w->ne[0] && x->ne[0]>0 && x->ne[0]<=16384 && x->ne[1]>0 &&
+        x->ne[0]==w->ne[0] && x->ne[0]>0 && x->ne[0]<=32768 && x->ne[1]>0 &&
         x->ne[1]<=INT_MAX/x->ne[0]/4 && ggml_nbytes(x)<=(size_t)INT_MAX;
 }
 void activation_clear(backend_context * c) {
