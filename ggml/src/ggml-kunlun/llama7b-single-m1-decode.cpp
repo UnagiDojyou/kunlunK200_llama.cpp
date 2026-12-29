@@ -812,7 +812,7 @@ bool single_m1_try_execute(backend_context * c, ggml_cgraph * graph) {
     } else {
         return false;
     }
-    if (pos_host < 0 || pos_host >= 1024 || kv_slot_host != (int64_t)pos_host) return false;
+    if (pos_host < 0 || pos_host >= 4096 || kv_slot_host != (int64_t)pos_host) return false;
     if (pos_host + 1 > p.layers[0].fa_k_t->ne[1]) return false;
     if (current().backend.layer_graph && (!v7_layer_inputs(p, pos_host, 1) ||
         !v7_indices(p.layers[0].v_slot_t, pos_host, 1))) return false;
