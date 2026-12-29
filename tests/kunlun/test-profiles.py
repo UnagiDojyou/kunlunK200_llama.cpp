@@ -65,7 +65,7 @@ def main():
                args.bench, "-m", model, "-ngl", "99", "-dev", devices, "-sm", split,
                "-fa", "1", "-p", "512", "-n", "128", "-r", "1", "-o", "json"]
         if split != "none":
-            cmd.extend(["-ts", "1/1"])
+            cmd.extend(["-ts", "1/2" if profile in ("gu", "gud") else "1/1"])
         path = args.output / (name + ".log")
         with path.open("w") as out:
             rc = subprocess.call(cmd, env=dict(env, GGML_KUNLUN_TRACE=trace,
@@ -85,7 +85,7 @@ def main():
         reject("w8", mode, "no supported weights after Row/Tensor split")
     for profile in ("gu", "gud"):
         for mode in ("layer", "row", "tensor"):
-            reject(profile, mode, "requires single PD")
+            reject(profile, mode, "even two-PD split")
     with tempfile.TemporaryDirectory(dir=args.output) as tmp:
         for case in ("layer-count", "missing-name", "wrong-shape", "nmse"):
             model = Path(tmp) / (case + ".gguf")

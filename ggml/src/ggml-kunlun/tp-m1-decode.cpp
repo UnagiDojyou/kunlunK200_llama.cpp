@@ -1057,8 +1057,10 @@ static bool tp_pp_try_execute_full_graph(
             if (fa->src[1]->data != kc->data || fa->src[2]->data != vc->data || fa->src[4]) return fail("fa kv/sinks", l);
             if (fa->ne[0] != 128 || ggml_nelements(fa) != (int64_t)M * 2048) return fail("fa shape", l);
             auto * msk = fa->src[3];
-            if (!msk || msk->type != GGML_TYPE_F16 || msk->ne[0] != M || msk->ne[1] != M ||
-                !ggml_is_contiguous(msk) || ggml_nelements(msk) != (int64_t)M * M) return false;
+            // Short prompts can have masked padding up to the next KV page.
+            if (!msk || msk->type != GGML_TYPE_F16 || msk->ne[1] != M ||
+                (msk->ne[0] != M && !(M == 128 && msk->ne[0] == 256 && current().weights.pp_w4())) ||
+                !ggml_is_contiguous(msk) || ggml_nelements(msk) != (int64_t)M * msk->ne[0]) return false;
             std::memcpy(&sc,  fa->op_params, 4);
             std::memcpy(&mb,  (const char *)fa->op_params + 4, 4);
             std::memcpy(&cap, (const char *)fa->op_params + 8, 4);
@@ -1243,7 +1245,8 @@ static bool tp_pp_try_execute_full_graph(
         bool pos_ok  = g_pd0_pp_snoop.match(pos_t0->data, 1, M);
         bool kv_k_ok = g_pd0_pp_snoop.match(kv_idx_t0->data, kk, M);
         bool kv_v_ok = (kv_v_idx_t0->data == kv_idx_t0->data) ? kv_k_ok : g_pd0_pp_snoop.match(kv_v_idx_t0->data, vk, M);
-        bool msk_ok  = g_pd0_pp_snoop.match(mask_t0->data, 3, M);
+        const int mask_stride = (int)mask_t0->ne[0];
+        bool msk_ok = mask_stride == M && g_pd0_pp_snoop.match(mask_t0->data, 3, M);
         int64_t out_row64 = -1;
         bool out_ok  = !tail_m1 || g_pd0_small_h2d.lookup(out_ids_t0->data, 4, out_row64);
         if (out_ok && tail_m1) out_row = (int32_t)out_row64;
@@ -1266,7 +1269,7 @@ static bool tp_pp_try_execute_full_graph(
             }
             std::vector<uint16_t> mask_bits;
             if (!msk_ok) {
-                mask_bits.resize((size_t)M * M);
+                mask_bits.resize((size_t)M * mask_stride);
                 if (kunlun::copy(mask_bits.data(), mask_t0->data, mask_bits.size() * 2, kunlun::CopyKind::device_to_host) != 0) return fail("copy mask");
             }
             if (!out_ok) {
@@ -1294,9 +1297,9 @@ static bool tp_pp_try_execute_full_graph(
             }
             if (!msk_ok) {
                 for (int r = 0; r < M; ++r) {
-                    const uint16_t * mr = mask_bits.data() + (size_t)r * M;
+                    const uint16_t * mr = mask_bits.data() + (size_t)r * mask_stride;
                     for (int c = 0; c <= r; ++c) if (mr[c] != 0) return fail("mask0", r);
-                    for (int c = r + 1; c < M; ++c) if (mr[c] != 0xfc00) return fail("mask1", r);
+                    for (int c = r + 1; c < mask_stride; ++c) if (mr[c] != 0xfc00) return fail("mask1", r);
                 }
             }
         }
@@ -1579,9 +1582,19 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
         if (d == 0) p2p_xfer(0, peer0[pslot], 1, pbuf1[pslot], bytes);
         else        p2p_xfer(1, peer1[pslot], 0, pbuf0[pslot], bytes);
     };
-    auto p2p_push = [&](int d, int pslot, size_t bytes) {
-        if (d == 0) p2p_xfer(1, peer1[pslot], 0, pbuf0[pslot], bytes);
-        else        p2p_xfer(0, peer0[pslot], 1, pbuf1[pslot], bytes);
+    if (current().weights.pp_w4() && g->sum_sync_supported < 0) {
+        g->sum_sync_supported = kunlun::tp_wo_sum_sync_available();
+    }
+    const bool signal_from_host = env_push_p2p && current().weights.pp_w4() && g->sum_sync_supported == 1;
+    auto device_seq = [&](uint32_t seq) { return signal_from_host ? 0u : seq; };
+    auto p2p_push = [&](int d, int pslot, uint32_t seq) {
+        void * dst = d == 0 ? peer1[pslot] : peer0[pslot];
+        const void * src = d == 0 ? pbuf0[pslot] : pbuf1[pslot];
+        if (signal_from_host) {
+            kunlun::m1_peer_publish(1-d, dst, d, src, seq);
+        } else {
+            p2p_xfer(1-d, dst, d, src, 16384 + 64);
+        }
     };
 
     // Launch PD1 full 32-layer + LMHead loop
@@ -1595,7 +1608,7 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
                 ap.wq[1], ap.wk[1], ap.wv[1],
                 ap.k_cache_t[1]->data, ap.v_cache_t[1]->data, row ? nullptr : ap.pos_t[1]->data, pos_val, 2048,
                 ap.scale, ap.freq_base, ap.freq_scale,
-                pbuf1[0], ap.wwo[1], nullptr, 0u, seq_for(0));
+                pbuf1[0], ap.wwo[1], nullptr, 0u, device_seq(seq_for(0)));
         }
         for (size_t li = 0; li < n_layers; ++li) {
             const auto & ap = fp.groups[li * 2];
@@ -1612,9 +1625,9 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
                     f_res_out, pbuf1[0], f_res_in, nw1[li * 2 + 1], ffn.eps,
                     ffn.wg[1], ffn.wu[1], ffn.swap_glu,
                     pbuf1[1], ffn.wd[1], ffn.ffn_layer_idx,
-                    peer1[0], s_wo, s_dn);
+                    peer1[0], s_wo, device_seq(s_dn));
                 while (ffn_done[0].load(std::memory_order_acquire) < (int)li) {}
-                p2p_push(1, 0, 16384 + 64);
+                p2p_push(1, 0, s_wo);
                 kunlun::m1_wait_device(1);
                 ffn_done[1].store((int)li + 1, std::memory_order_release);
             } else {
@@ -1625,7 +1638,7 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
                         f_res_out, pbuf1[0], f_res_in, nw1[li * 2 + 1], ffn.eps,
                         ffn.wg[1], ffn.wu[1], ffn.swap_glu,
                         pbuf1[1], ffn.wd[1], ffn.ffn_layer_idx,
-                        peer1[0], s_wo, s_dn);
+                        peer1[0], s_wo, device_seq(s_dn));
                     p2p_recv(1, 0, 16384 + 64);
                 } else {
                     p2p_recv(1, 0, 16384);
@@ -1651,17 +1664,17 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
                         peer1[1], s_dn)) {
                     if (env_push_p2p) {
                         while (attn_done[0].load(std::memory_order_acquire) < (int)li + 1) {}
-                        p2p_push(1, 1, 16384 + 64);
+                        p2p_push(1, 1, s_dn);
                         kunlun::m1_submit_attn_rfw_fast(
                             g->m1[1], 1, apn.layer_idx,
                             apn.k_cache_t[1]->data, apn.v_cache_t[1]->data, pos_val, 2048,
-                            apn.scale, pbuf1[0], apn.wwo[1], seq_for((li + 1) * 2));
+                            apn.scale, pbuf1[0], apn.wwo[1], device_seq(seq_for((li + 1) * 2)));
                     } else {
                         p2p_recv(1, 1, 16384 + 64);
                         kunlun::m1_submit_attn_rfw_fast(
                             g->m1[1], 1, apn.layer_idx,
                             apn.k_cache_t[1]->data, apn.v_cache_t[1]->data, pos_val, 2048,
-                            apn.scale, pbuf1[0], apn.wwo[1], seq_for((li + 1) * 2));
+                            apn.scale, pbuf1[0], apn.wwo[1], device_seq(seq_for((li + 1) * 2)));
                     }
                 } else {
                     p2p_recv(1, 1, 16384);
@@ -1681,7 +1694,7 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
                         *p_lm.w_out[1], row ? 0 : 63, 62, peer1[1], s_dn);
                     if (env_push_p2p) {
                         while (attn_done[0].load(std::memory_order_acquire) < (int)li + 1) {}
-                        p2p_push(1, 1, 16384 + 64);
+                        p2p_push(1, 1, s_dn);
                     } else {
                         p2p_recv(1, 1, 16384 + 64);
                     }
@@ -1710,7 +1723,7 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
                 ap.wq[0], ap.wk[0], ap.wv[0],
                 ap.k_cache_t[0]->data, ap.v_cache_t[0]->data, row ? nullptr : ap.pos_t[0]->data, pos_val, 2048,
                 ap.scale, ap.freq_base, ap.freq_scale,
-                pbuf0[0], ap.wwo[0], nullptr, 0u, seq_for(0));
+                pbuf0[0], ap.wwo[0], nullptr, 0u, device_seq(seq_for(0)));
         }
         for (size_t li = 0; li < n_layers; ++li) {
             const auto & ap = fp.groups[li * 2];
@@ -1728,9 +1741,9 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
                     f_res_out, pbuf0[0], f_res_in, nw0[li * 2 + 1], ffn.eps,
                     ffn.wg[0], ffn.wu[0], ffn.swap_glu,
                     pbuf0[1], ffn.wd[0], ffn.ffn_layer_idx,
-                    peer0[0], s_wo, s_dn);
+                    peer0[0], s_wo, device_seq(s_dn));
                 while (ffn_done[1].load(std::memory_order_acquire) < (int)li) {}
-                p2p_push(0, 0, 16384 + 64);
+                p2p_push(0, 0, s_wo);
                 if (prof) { double t1 = now_ms(); fg_t[3] += (t1 - t0); t0 = t1; }
                 kunlun::m1_wait_device(0);
                 ffn_done[0].store((int)li + 1, std::memory_order_release);
@@ -1744,7 +1757,7 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
                         f_res_out, pbuf0[0], f_res_in, nw0[li * 2 + 1], ffn.eps,
                         ffn.wg[0], ffn.wu[0], ffn.swap_glu,
                         pbuf0[1], ffn.wd[0], ffn.ffn_layer_idx,
-                        peer0[0], s_wo, s_dn);
+                        peer0[0], s_wo, device_seq(s_dn));
                     p2p_recv(0, 0, 16384 + 64);
                 } else {
                     p2p_recv(0, 0, 16384);
@@ -1772,11 +1785,11 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
                         peer0[1], s_dn)) {
                     if (env_push_p2p) {
                         while (attn_done[1].load(std::memory_order_acquire) < (int)li + 1) {}
-                        p2p_push(0, 1, 16384 + 64);
+                        p2p_push(0, 1, s_dn);
                         kunlun::m1_submit_attn_rfw_fast(
                             g->m1[0], 0, apn.layer_idx,
                             apn.k_cache_t[0]->data, apn.v_cache_t[0]->data, pos_val, 2048,
-                            apn.scale, pbuf0[0], apn.wwo[0], seq_for((li + 1) * 2));
+                            apn.scale, pbuf0[0], apn.wwo[0], device_seq(seq_for((li + 1) * 2)));
                         if (prof) { double t1 = now_ms(); fg_t[3] += (t1 - t0); t0 = t1; }
                     } else {
                         p2p_recv(0, 1, 16384 + 64);
@@ -1784,7 +1797,7 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
                         kunlun::m1_submit_attn_rfw_fast(
                             g->m1[0], 0, apn.layer_idx,
                             apn.k_cache_t[0]->data, apn.v_cache_t[0]->data, pos_val, 2048,
-                            apn.scale, pbuf0[0], apn.wwo[0], seq_for((li + 1) * 2));
+                            apn.scale, pbuf0[0], apn.wwo[0], device_seq(seq_for((li + 1) * 2)));
                     }
                 } else {
                     p2p_recv(0, 1, 16384);
@@ -1806,7 +1819,7 @@ ggml_status tp_run_decode(TPGroupExecutor * g, int pos_val, bool row) {
                         *p_lm.w_out[0], 0, 63, peer0[1], s_dn);
                     if (env_push_p2p) {
                         while (attn_done[1].load(std::memory_order_acquire) < (int)li + 1) {}
-                        p2p_push(0, 1, 16384 + 64);
+                        p2p_push(0, 1, s_dn);
                     } else {
                         p2p_recv(0, 1, 16384 + 64);
                     }

@@ -47,6 +47,22 @@ foreach(m 1 128)
     k200_test(kunlun-layer-m${m} 2 test-kunlun-layer "${K200_MODEL}" ${m} 1)
 endforeach()
 
+# Model conversion dominates these full-model tests. Keep them selectable
+# separately from the small required hardware suite.
+if (LLAMA_BUILD_TOOLS)
+    foreach(profile gu gud)
+        foreach(split layer tensor row)
+            set(test kunlun-pp4-${profile}-${split})
+            k200_test(${test} 2 llama-bench -m "${K200_MODEL}" -ngl 99 -p 512 -n 128
+                -r 5 -b 2048 -ub 512 -ctk f16 -ctv f16 -fa 1 -o json
+                -dev KUNLUN0/KUNLUN1 -sm ${split} -ts 1/1)
+            set_tests_properties(${test} PROPERTIES LABELS "K200_PP4;2PD"
+                ENVIRONMENT "GGML_KUNLUN_WEIGHT_PROFILE=${profile};GGML_KUNLUN_TRACE=1"
+                FAIL_REGULAR_EXPRESSION "KUNLUN Row workspace unavailable")
+        endforeach()
+    endforeach()
+endif()
+
 add_custom_target(k200-required
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/required.py" "${CMAKE_BINARY_DIR}"
     DEPENDS kunlun-config-test test-kunlun-tp test-kunlun-ffn test-kunlun-layer test-kunlun-kv-restore test-kunlun-tp-prefill

@@ -180,8 +180,12 @@ void * snapshot_model(const ggml_model_metadata & m, ggml_model_capabilities & c
     if (!config.error.empty()) throw std::runtime_error(config.error);
     auto & w = config.weights;
     if (!w.v7()) w.w8_pp = !(m.single || m.devices == 1);
-    if (w.pp_w4() && (m.devices != 1 || !m.single)) {
-        throw std::runtime_error("Kunlun PP W4 requires single PD, split none");
+    if (w.pp_w4()) {
+        // Tensor exposes one Meta device after ordered_pair validation.
+        const bool pair = (m.tensor || (m.devices == 2 && !m.single)) && (!m.split || m.split[0] == m.split[1]);
+        if (!(m.devices == 1 && m.single) && !pair) {
+            throw std::runtime_error("Kunlun PP W4 requires one PD or an even two-PD split");
+        }
     }
     if (w.pp_w8() && (m.row || m.tensor)) {
         throw std::runtime_error("Kunlun PP W8 has no supported weights after Row/Tensor split");
@@ -189,8 +193,8 @@ void * snapshot_model(const ggml_model_metadata & m, ggml_model_capabilities & c
     if (m.tensor && !w.v7()) {
         throw std::runtime_error("Kunlun reference Q4 does not support Tensor split");
     }
-    caps.exclusive_placement = m.tensor || w.pp_w4();
-    if (caps.exclusive_placement) validate_model(m);
+    caps.exclusive_placement = m.tensor || (w.pp_w4() && m.single);
+    if (m.tensor || w.pp_w4()) validate_model(m);
     if (m.devices == 2 && !m.single && !m.tensor && w.v7() && (!m.split || m.split[0] == m.split[1])) {
         // Other models retain normal per-layer placement and per-op fallback.
         try {
@@ -201,6 +205,7 @@ void * snapshot_model(const ggml_model_metadata & m, ggml_model_capabilities & c
         }
     }
     if (m.tensor) {
+        config.backend.tensor_graph = true;
         caps.prefill_multiple = 128;
         caps.batch_placement = !std::strcmp(m.size_class, "7B") && !std::strcmp(m.file_type, "Q4_0");
     }
@@ -237,7 +242,11 @@ const ggml_execution_policy hooks = {
                 }
             }
         }
-        if (w.pp_w4() && w4_count != (w.profile == kunlun::WeightProfile::gu ? 54u : 81u))
+        // Row reductions are packed along K by RowGraph after weight placement.
+        const bool down = w.profile == kunlun::WeightProfile::gud;
+        const size_t expected = current().backend.row_graph ? 108u :
+            (down ? 81u : 54u) * (current().backend.tensor_graph ? 2u : 1u);
+        if (w.pp_w4() && w4_count != expected)
             throw std::runtime_error("Kunlun missing PP W4 projection after placement");
         if (kunlun::device_config().trace)
             std::fprintf(stderr,"KUNLUN Q4 plan W4=%zu W8=%zu/%zu other=%zu/%zu\n",
@@ -324,6 +333,7 @@ void transfer(ggml_backend_buffer_t buf, const ggml_tensor * t, void * data, siz
     std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
     GGML_ASSERT(off <= ggml_nbytes(t) && size <= ggml_nbytes(t) - off);
     auto * ctx = (buffer_context *)buf->context;
+    if (ctx->row_kv) row_kv_release(ctx);
     const ggml_tensor * root = t;
     while (root->view_src) root=root->view_src;
     auto * packed = (root->type == GGML_TYPE_Q4_0 || root->type == GGML_TYPE_Q6_K) ? (tensor_parts *)root->extra : nullptr;
@@ -1054,6 +1064,14 @@ ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
         K200_DIAG_SCOPE(backend_diag,"xpu.graph","kunlun","",0,c->id);
         if (c->config.backend.row_graph && row_try_execute(c, graph)) return GGML_STATUS_SUCCESS;
         std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
+        if (c->config.backend.row_graph && c->config.weights.pp_w4()) {
+            // A generic graph can read or write either cache through a view.
+            for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
+                auto * t = ggml_graph_node(graph, i);
+                row_kv_release(buffer_of(t));
+                for (auto * src : t->src) if (src) row_kv_release(buffer_of(src));
+            }
+        }
         if (!c->config.backend.row_graph && single_m1_try_execute(c, graph)) return GGML_STATUS_SUCCESS;
         int pp_start_node = 0;
         if (single_pp_try_execute(c, graph, pp_start_node)) {
@@ -1195,7 +1213,7 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
             if (c->type->split) {
                 for (auto & p : c->tensors) for (int d=0;d<2;++d) { p->q6_weight[d].reset();p->pending[d].reset();p->common_weight[d].reset();release(d,p->ptr[d],p->physical[d]); }
                 munmap(c->base,std::max<size_t>(c->size,1));
-            } else { c->tensors.clear();release(c->type->id,c->base,c->size); }
+            } else { row_kv_release(c, true); c->tensors.clear(); release(c->type->id,c->base,c->size); }
             delete c;
         };
         buffer_iface.set_tensor = [](ggml_backend_buffer_t b, ggml_tensor * t, const void * p, size_t o, size_t s) { transfer(b,t,const_cast<void *>(p),o,s,true); };
@@ -1222,6 +1240,7 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
                 }
                 return;
             }
+            row_kv_release(c, true);
             clear_device(c->type->id,c->base,c->size,v);
             if(v==0)kunlun::kv_max_zero(c->type->id,c->base,c->size);
             for (auto & p : c->tensors) if (p->packed || p->native || p->common || p->q6) { std::fill(p->original.begin(),p->original.end(),v); repack(p.get(),0,p->rows[0]+p->rows[1]); }
@@ -1234,6 +1253,8 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
             while (dr->view_src) dr=dr->view_src;
             if (((sr->type == GGML_TYPE_Q4_0 || sr->type == GGML_TYPE_Q6_K) && sr->extra) || ((dr->type == GGML_TYPE_Q4_0 || dr->type == GGML_TYPE_Q6_K) && dr->extra)) return false;
             std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
+            row_kv_release(s);
+            row_kv_release(d);
             if(s->type->id == d->type->id) { select(d->type->id); check(kunlun::copy(dst->data,src->data,ggml_nbytes(src),kunlun::device_to_device)); check(kunlun::wait()); }
             else peer(d->type->id,dst->data,s->type->id,src->data,ggml_nbytes(src));
             return true;

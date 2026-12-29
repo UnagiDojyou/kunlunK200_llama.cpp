@@ -11,7 +11,7 @@ The requested profile is frozen per model before the first buffer-size query, an
 | `v7` (default) | V7 (Wave60 / Wave102, including PP conversion) | Standard path | Single (`none`) / Layer / Row / Tensor | Unsupported shapes fall back to the standard path or CPU |
 | `ref` | Common Q4 reference (`Micro32Bank`); omits auxiliary W8 PP copies on Single to fit in HBM | Standard path | Single (`none`) / Layer / Row | Tensor split fails with a **pre-load error** |
 | `w8` | **Current PP W8 placement** (retains current effective paths for both PP and M=1) | Default path (`v7`) | Single (`none`) / Layer only (see §2) | Row / Tensor split or zero target weights fails with a **pre-load error**; unsupported weight shapes use the default path |
-| `gu` | PP4 W4 (`gu_2_28`) for `ffn_gate` / `ffn_up` in `blk.2..28` | `v7` | **Validated 32-layer Llama 2 7B Q4_0 (Q6_K output, full offload), single PD (`-sm none`) only** | Non-32-layer models, mismatched shapes, missing tensor names, or unsupported splits (Layer / Row / Tensor) fail with a **pre-load error** |
+| `gu` | PP4 W4 (`gu_2_28`) for `ffn_gate` / `ffn_up` in `blk.2..28` | `v7` | **Validated 32-layer Llama 2 7B Q4_0 (Q6_K output, full offload), single PD (`-sm none`) or two PDs with equal Layer, Row or Tensor split** | Non-32-layer models, mismatched shapes, missing tensor names, or uneven splits fail with a **pre-load error** |
 | `gud` | PP4 W4 (`gud_2_28`) for `ffn_gate` / `ffn_up` / `ffn_down` in `blk.2..28` | `v7` | Same as above | Same as above |
 
 ## 2. `w8` Profile Split Support and Effective Paths
@@ -29,10 +29,23 @@ Set `GGML_KUNLUN_TRACE=1` to inspect per-PD `KUNLUN Q4 plan` target counts and `
 
 ## 3. `gu` / `gud` NMSE Quality Contract and Negative-Case Validation
 
-- **Pre-load structural checks**: Non-32-layer models, 32-layer models with mismatched shapes, missing tensor names, partial offload, or unsupported splits (Layer / Row / Tensor) are rejected with an explicit reason before any weight upload begins.
+Use `-dev KUNLUN0/KUNLUN1 -ts 1/1 -ngl 99` with `-sm layer`, `-sm tensor` or `-sm row`.
+For the fused two-PD path use one sequence, F16 K/V, FlashAttention and a context of at most 1024.
+Layer keeps complete projections. Tensor and Row use 5504-wide FFN shards, with a separate
+Wave60 representation for operations outside the fused path. Row prepares the Down reduction
+shards at first graph execution. The Row KV cache is assembled on demand for ordinary graphs
+and state export. Prefill reuses converted non-target projections when HBM permits.
+Trace level 1 reports 54/81 W4 projections for Layer and 108/162 for Tensor (gu/gud).
+Row reports 108 at placement for both profiles. Its fused trace reports 27 Gate/Up pairs
+per PD and 0 or 27 Down projections after reduction packing.
+Build `llama-bench` and run `ctest --test-dir build -L K200_PP4 -V` for the six
+guarded runs. Each uses five repetitions after warm-up. Model load and the
+first weight conversion are outside the timed samples.
+
+- **Pre-load structural checks**: Non-32-layer models, 32-layer models with mismatched shapes, missing tensor names, partial offload, or uneven splits are rejected with an explicit reason before any weight upload begins.
 - **Upload-time data-dependent NMSE check (limit `0.02`)**:
   - `NMSE <= 0.02` (strictly below or equal): effective placement is **W4**.
-  - `NMSE > 0.02` and `WeightConfig::allow_w8_fallback = true` was set before `Q4Plan` creation with W8 capacity reserved: effective placement falls back to **W8**.
+  - `NMSE > 0.02` for an unsplit weight and `WeightConfig::allow_w8_fallback = true` was set before `Q4Plan` creation with W8 capacity reserved: effective placement falls back to **W8**.
   - Otherwise (the default `gu` / `gud` profiles have `allow_w8_fallback = false`): `upload()` returns an error with a reason (e.g., `exceeds limit 0.02, W8 fallback disabled`). **It never aborts (`std::abort()`) and never publishes an incomplete handle.**
 - **Sequential reload isolation**: `pp_w8_neox_active` is stored as per-model state rather than PD-global state, so sequential `W8 -> release -> V7` and `V7 -> release -> W8` reloads on the same PD leave no RoPE mode contamination.
 

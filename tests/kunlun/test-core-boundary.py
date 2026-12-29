@@ -15,7 +15,6 @@ CASES = {
     "uneven": ("v7", "requires an even two-PD split"),
     "w8": ("w8", "no supported weights after Row/Tensor split"),
     "ref": ("ref", "reference Q4 does not support Tensor split"),
-    "gu": ("gu", "requires single PD, split none"),
     "context": ("v7", "requires one sequence, F16 KV on device"),
     "ok": ("v7", ""),
 }

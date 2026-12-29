@@ -65,6 +65,9 @@ static void host_test() {
                 const bool down = role == "down";
                 const auto name = "blk." + std::to_string(layer) + ".ffn_" + role + ".weight";
                 Q4Plan p(w, down ? 11008 : 4096, down ? 4096 : 11008, name.c_str());
+                Q4Plan half(w, down ? 5504 : 4096, down ? 4096 : 5504, name.c_str());
+                EXPECT((half.requested() == Q4Layout::pp4) == (p.requested() == Q4Layout::pp4));
+                EXPECT(half.bytes() > 0);
                 EXPECT((p.requested() == Q4Layout::pp4) ==
                        ((layer == 2 || layer == 28) && (!down || profile == P::gud)));
             }

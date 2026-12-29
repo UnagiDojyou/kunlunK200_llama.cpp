@@ -419,7 +419,10 @@ struct RowGraph {
     std::unique_ptr<kunlun::CommonQ4Weight> reduction[2][64];
     uint64_t generation[224][2]{};
     const void * norm_src[65]{};
-    const void * cache_src[64]{};
+    void * cache_src[64]{};
+    buffer_context * owner = nullptr;
+    kernel scatter;
+    int dirty_end = 0;
     int next = 0;
     size_t invalidations = 0;
     bool prepared = false;
@@ -466,7 +469,9 @@ struct RowGraph {
                     std::memcpy(shard.data() + r * stride, w.original.data() + (2*r + d) * stride, stride);
                 }
                 auto & packed = reduction[d][2*(i/7) + (i%7 == 6)];
-                packed.reset(new kunlun::CommonQ4Weight(d, k, 4096));
+                const std::string name = "blk." + std::to_string(i/7) +
+                    (i%7 == 6 ? ".ffn_down.weight" : ".attn_output.weight");
+                packed.reset(new kunlun::CommonQ4Weight(d, k, 4096, nullptr, 0, name.c_str()));
                 packed->upload(shard.data(), shard.size());
                 if (!packed->v7_wave60()) return false;
             }
@@ -600,6 +605,32 @@ static bool v7_layer_inputs(const SingleM1GraphPlan & p, int pos, int m) {
     return true;
 }
 
+// The two F16 shards are the live cache. Reassemble their prefix only at
+// a buffer boundary (state export, copy, restore or an ordinary graph).
+// The buffer owns a reference until materialization or an explicit clear.
+void row_kv_release(buffer_context * buffer, bool discard) {
+    if (!buffer || !buffer->row_kv) return;
+    auto & row = *buffer->row_kv;
+    if (!discard) {
+        for (int i = 0; i < 64; ++i) {
+            for (int start = 0; start < row.dirty_end; start += 512) {
+                const int count = std::min(512, row.dirty_end - start);
+                auto * dst = (char *)row.cache_src[i] + start * 8192;
+                auto * local = (char *)row.kv[0][i].data + start * 4096;
+                auto * peer = (char *)row.kv[1][i].data + start * 4096;
+                kunlun::copy_rows(row.scatter, 0, dst, local, 1024, count, 2048, 0);
+                kunlun::peer_completed(0, row.staging->data(), 1, peer, count * 4096);
+                kunlun::copy_rows(row.scatter, 0, dst, row.staging->data(), 1024, count, 2048, 1024);
+                kunlun::m1_wait_device(0);
+                kunlun::kv_max_invalidate(0, dst, count * 8192);
+            }
+        }
+    }
+    row.owner = nullptr;
+    row.next = row.dirty_end = 0;
+    buffer->row_kv.reset();
+}
+
 bool row_try_execute(backend_context * c, ggml_cgraph * graph) {
     if (!current().backend.fast_m1 || !current().backend.row_graph) return false;
     std::unique_lock<std::recursive_mutex> lock(runtime_mutex);
@@ -612,19 +643,44 @@ bool row_try_execute(backend_context * c, ggml_cgraph * graph) {
         return false;
     };
     int32_t pos = 0, out_row = 0;
-    if (m == 1) ggml_backend_tensor_get(first.pos_t, &pos, 0, 4);
-    if (pos < 0 || pos > 1024 - m || !v7_indices(first.pos_t, pos, m) ||
-        !v7_indices(first.kv_slot_t, pos, m) || !v7_indices(first.v_slot_t, pos, m)) return fail("positions");
+    if (m == 1) {
+        // Reuse scalar inputs uploaded to PD0, as in Tensor decode.
+        auto scalar = [](const ggml_tensor * t, int64_t & value) {
+            if (!t || (t->type != GGML_TYPE_I32 && t->type != GGML_TYPE_I64) ||
+                ggml_nelements(t) != 1 || !ggml_is_contiguous(t)) return false;
+            const size_t bytes = ggml_nbytes(t);
+            auto * buffer = buffer_of(t);
+            if (buffer && buffer->type->id == 0 && (t->flags & GGML_TENSOR_FLAG_INPUT) &&
+                g_pd0_small_h2d.lookup(t->data, bytes, value)) return true;
+            value = 0;
+            ggml_backend_tensor_get(t, &value, 0, bytes);
+            return true;
+        };
+        int64_t p0, k, v;
+        if (!scalar(first.pos_t, p0) || !scalar(first.kv_slot_t, k) || !scalar(first.v_slot_t, v) ||
+            p0 < 0 || p0 >= 1024 || k != p0 || v != p0) return fail("positions");
+        pos = (int32_t)p0;
+    } else if (!v7_indices(first.pos_t, pos, m) || !v7_indices(first.kv_slot_t, pos, m) ||
+               !v7_indices(first.v_slot_t, pos, m)) return fail("positions");
     if (p.out_ids) {
         if (p.out_ids->type != GGML_TYPE_I32 || ggml_nelements(p.out_ids) != 1) return false;
         ggml_backend_tensor_get(p.out_ids, &out_row, 0, 4);
         if (out_row < 0 || out_row >= m) return false;
     }
     if (!v7_layer_inputs(p, pos, m)) return fail("layer inputs");
+    auto * owner = current().weights.pp_w4() ? buffer_of(first.k_cache_t) : nullptr;
+    if (owner) {
+        for (const auto & l : p.layers) {
+            if (buffer_of(l.k_cache_t) != owner || buffer_of(l.v_cache_t) != owner) return fail("KV buffers");
+        }
+        if (pos && owner->row_kv != c->row_graph) return fail("KV owner");
+        if (owner->row_kv != c->row_graph) row_kv_release(owner);
+    }
     if (pos && (!c->row_graph || c->row_graph->next != pos ||
         c->row_graph->invalidations != kunlun::kv_max_statistics(0).invalidations)) return fail("discontinuous KV");
     if (!c->row_graph || !c->row_graph->matches(p)) {
         if (pos) return false;
+        if (c->row_graph) row_kv_release(c->row_graph->owner);
         c->row_graph.reset();
         try {
             auto fresh = std::make_shared<RowGraph>();
@@ -636,10 +692,14 @@ bool row_try_execute(backend_context * c, ggml_cgraph * graph) {
         }
     }
     auto & row = *c->row_graph;
+    if (row.owner && row.owner != owner) row_kv_release(row.owner);
     for (int i = 0; i < 64; ++i) {
         const auto & l = p.layers[i/2];
-        const void * addr = (i%2 ? l.v_cache_t : l.k_cache_t)->data;
-        if (pos && row.cache_src[i] != addr) return fail("cache changed");
+        void * addr = (i%2 ? l.v_cache_t : l.k_cache_t)->data;
+        if (row.cache_src[i] != addr) {
+            if (pos) return fail("cache changed");
+            if (row.owner) row_kv_release(row.owner);
+        }
         row.cache_src[i] = addr;
     }
     row.bind(p);
@@ -657,6 +717,14 @@ bool row_try_execute(backend_context * c, ggml_cgraph * graph) {
         lock.lock();
     }
 
+    if (owner) {
+        owner->row_kv = c->row_graph;
+        row.owner = owner;
+        row.next = pos + m;
+        row.dirty_end = std::max(row.dirty_end, row.next);
+        row.invalidations = kunlun::kv_max_statistics(0).invalidations;
+        return true;
+    }
     // Keep the ordinary Row KV tensors coherent for state export and fallback.
     const int64_t slot = pos;
     for (int i = 0; i < 64; ++i) {

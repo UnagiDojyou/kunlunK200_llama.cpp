@@ -77,7 +77,9 @@ struct buffer_context {
     std::vector<std::shared_ptr<tensor_parts>> tensors;
     std::vector<std::unique_ptr<kunlun::KVMaxCache>> kv_maxima;
     const kunlun::WeightConfig weights = current().weights;
+    std::shared_ptr<struct RowGraph> row_kv{};
 };
+void row_kv_release(buffer_context * buffer, bool discard = false);
 extern ggml_backend_device devices[2];
 const char * validate_group(const ggml_backend_dev_t * devs, size_t count);
 struct ActivationShare {
