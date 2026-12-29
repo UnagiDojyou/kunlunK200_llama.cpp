@@ -6,7 +6,7 @@ bool tp_attention_enabled() {
     return tp_ffn_enabled() && current().backend.tp_attention;
 }
 bool tp_attention_supported(const ggml_tensor * t) {
-    if(t->op==GGML_OP_ROPE){kunlun::Rope4Layout p{};return !*attention_parameters(t,p) && p.x.ne[0]==128 && p.x.ne[1]==16 && (p.x.ne[2]==1 || p.x.ne[2]==128 || p.x.ne[2]==256 || p.x.ne[2]==512) && p.mode==0 && p.n_offs==0 && p.n_dims==128;}
+    if(t->op==GGML_OP_ROPE){kunlun::Rope4Layout p{};return !t->src[2] && !*attention_parameters(t,p) && p.x.ne[0]==128 && p.x.ne[1]==16 && (p.x.ne[2]==1 || p.x.ne[2]==128 || p.x.ne[2]==256 || p.x.ne[2]==512) && p.mode==0 && p.n_offs==0 && p.n_dims==128;}
     if(t->op==GGML_OP_FLASH_ATTN_EXT){kunlun::Flash4Layout p{};return !*flash_parameters(t,p) && p.q.ne[0]==128 && p.q.ne[2]==16 && p.k.ne[2]==16 && p.q.ne[3]==1 && p.k.ne[3]==1 && p.v.ne[3]==1 && (p.q.ne[1]==1 || p.q.ne[1]==128 || p.q.ne[1]==256 || p.q.ne[1]==512) && p.k.ne[1]<=1024 && p.max_bias==0 && p.has_mask;}
     return false;
 }

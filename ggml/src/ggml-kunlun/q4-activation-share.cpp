@@ -15,11 +15,14 @@ bool activation_candidate(backend_context * c, const ggml_tensor * t) {
     auto * p=(tensor_parts *)w->extra;
     auto * wb=buffer_of(w), * xb=buffer_of(x);
     if (!wb || !p || !p->common || !xb || xb->type->split || xb->type->id != c->id) return false;
-    // Shared and paired M=1 kernels cannot consume a PP W8 weight. Its own
-    // quantizer reads x directly, so don't launch and wait for a V7 lease.
+    // Shared and paired M=1 kernels cannot consume PP W8/W4 or Wave60 weights.
+    // Their own quantizers read x directly, so don't launch and wait for a V7 lease.
     if (!wb->type->split && x->ne[1] == 1) {
         const auto & weight = p->common_weight[c->id];
-        if (weight && weight->effective() == kunlun::Q4Layout::pp8) return false;
+        if (weight) {
+            const auto eff = weight->effective();
+            if (eff == kunlun::Q4Layout::pp8 || eff == kunlun::Q4Layout::pp4 || eff == kunlun::Q4Layout::wave60) return false;
+        }
     }
     return x->type==GGML_TYPE_F32 && ggml_is_matrix(x) && ggml_is_contiguous(x) && x->data &&
         x->ne[0]==w->ne[0] && x->ne[0]>0 && x->ne[0]<=16384 && x->ne[1]>0 &&

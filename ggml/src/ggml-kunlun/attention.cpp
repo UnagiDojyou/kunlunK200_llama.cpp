@@ -63,8 +63,8 @@ const char * attention_parameters(const ggml_tensor *t,kunlun::Softmax4Layout &p
     return kunlun::attention_softmax_reason(p);
 }
 const char * attention_parameters(const ggml_tensor *t,kunlun::Rope4Layout &p) {
-    const auto *pos=t->src[1];
-    if(t->src[2])return "rope frequency tensor";
+    const auto *pos=t->src[1],*ff=t->src[2];
+    if(ff && (ff->type!=GGML_TYPE_F32 || ff->view_offs%4 || (ff->data && (uintptr_t)ff->data%4) || !ggml_is_contiguous(ff) || ff->ne[0]<t->op_params[1]/2 || ggml_nbytes(ff)>INT_MAX))return "rope frequency tensor";
     if(!pos || pos->type!=GGML_TYPE_I32 || pos->view_offs%4 || (pos->data && (uintptr_t)pos->data%4) || !ggml_is_contiguous(pos) || pos->ne[0]<t->ne[2] || ggml_nbytes(pos)>INT_MAX)return "rope positions";
     if(!attention_layout(t->src[0],p.x) || !attention_layout(t,p.y))return "rope tensor layout/type";
     float ext;std::memcpy(&ext,t->op_params+7,4);if(ext!=0)return "rope YaRN";
@@ -107,7 +107,8 @@ void attention_compute(backend_context *ctx,ggml_tensor *t) {
     } else if(t->op==GGML_OP_ROPE) {
         kunlun::Rope4Layout p{};GGML_ASSERT(!*attention_parameters(t,p));
         if (projection_neox(a,ctx->id) && p.mode == 0 && p.n_dims == 128 && p.x.ne[0] == 128) p.mode = 2;
-        ok=kunlun::attention_rope(ctx->attention,ctx->id,t->data,ggml_nbytes(t),a->data,ggml_nbytes(a),(const int32_t*)b->data,ggml_nbytes(b),p);
+        const auto *ff=t->src[2];
+        ok=kunlun::attention_rope(ctx->attention,ctx->id,t->data,ggml_nbytes(t),a->data,ggml_nbytes(a),(const int32_t*)b->data,ggml_nbytes(b),p,ff?(const float*)ff->data:nullptr,ff?ggml_nbytes(ff):0);
     } else {
         kunlun::Tensor4Layout p{};GGML_ASSERT(!*attention_copy_reason(t,p));
         ok=kunlun::attention_contiguous(ctx->attention,ctx->id,t->data,ggml_nbytes(t),a->data,ggml_nbytes(a),p);
