@@ -141,7 +141,7 @@ static bool single_m1_compile(backend_context * c, ggml_cgraph * graph, SingleM1
     }
     if (!embd || (embd->ne[1] != 1 && !tail && !(out.row && current().backend.fast_pp &&
         (embd->ne[1] == 128 || embd->ne[1] == 256 || embd->ne[1] == 512)))) return fail("batch size", pos);
-    if (tail && (embd->ne[1] < 16 || embd->ne[1] > 512 || out.gather_embedding)) return false;
+    if (tail && (embd->ne[1] < 16 || embd->ne[1] > 512)) return false;
     const int M = (int)embd->ne[1];
     if (!single_m1_plain_f32(embd, id) || embd->ne[0] != 4096 ||
         embd->ne[2] != 1 || embd->ne[3] != 1) return fail("layer input layout", pos);
@@ -684,7 +684,7 @@ bool row_try_execute(backend_context * c, ggml_cgraph * graph) {
 
 bool layer_pp_tail(backend_context * c, ggml_cgraph * graph, const ggml_tensor * wo, const ggml_tensor * res) {
     SingleM1GraphPlan p;
-    if (!current().backend.layer_graph || !single_m1_enabled() || !single_m1_compile(c, graph, p, true) ||
+    if (current().backend.row_graph || !single_m1_enabled() || !single_m1_compile(c, graph, p, true) ||
         !p.logits_t || p.post_norm_get_rows || !p.out_ids || p.out_ids->type != GGML_TYPE_I32 ||
         ggml_nelements(p.out_ids) != 1) return false;
     const auto & last = p.layers.back();
@@ -699,9 +699,11 @@ bool layer_pp_tail(backend_context * c, ggml_cgraph * graph, const ggml_tensor *
     const auto * residual = (const float *)res->data + row * 4096;
     void * down = kunlun::m1_partial_buf(c->m1, c->id);
     kunlun::m1_submit_1pd_ffn(c->m1, c->id, last.layer_idx, add->data, partial, residual,
-        last.ffn_norm_w->data, last.ffn_eps, last.wg, last.wu, last.swap_glu, down, last.wd);
+        kunlun::m1_cache_norm_w(c->m1, c->id, 2 * last.layer_idx + 1, last.ffn_norm_w->data),
+        last.ffn_eps, last.wg, last.wu, last.swap_glu, down, last.wd);
     kunlun::m1_submit_1pd_final_lmhead(c->m1, c->id, nullptr, nullptr, down, add->data,
-        p.final_norm_w->data, p.final_eps, p.logits_t->data, *p.w_out);
+        kunlun::m1_cache_norm_w(c->m1, c->id, 64, p.final_norm_w->data),
+        p.final_eps, p.logits_t->data, *p.w_out);
     kunlun::m1_wait_device(c->id);
     if (single_m1_debug()) std::fprintf(stderr, "KUNLUN Layer fused tail row=%d\n", row);
     return true;
@@ -770,7 +772,7 @@ bool single_m1_try_execute(backend_context * c, ggml_cgraph * graph) {
         void * attn_res_out = (li == 0) ? nullptr : lp.attn_add_t->data;
         const void * attn_res_in = lp.attn_res_t->data;
         auto norm = [&](int slot, const ggml_tensor * w) -> const void * {
-            return current().backend.layer_graph ? kunlun::m1_cache_norm_w(c->m1, id, slot, w->data) : w->data;
+            return kunlun::m1_cache_norm_w(c->m1, id, slot, w->data);
         };
 
         kunlun::m1_submit_1pd_attn(
@@ -791,32 +793,37 @@ bool single_m1_try_execute(backend_context * c, ggml_cgraph * graph) {
 
     // 3. Final Residual ADD + RMSNorm + Mul + Q8_0 + full 32000x4096 W8 lm_head!
     const void * last_res_in = p.layers.back().ffn_add_t->data;
+    const int64_t kv_row = pos_host;
+    auto mark_kv = [&]() {
+        for (const auto & lp : p.layers) {
+            kunlun::kv_max_mark_rows(id, lp.k_cache_t->data, &kv_row, 1);
+            kunlun::kv_max_mark_rows(id, lp.v_cache_t->data, &kv_row, 1);
+        }
+    };
     if (!p.logits_t) {
         // Flush the pending down projection and materialize the L3 residual for the next PD.
         const auto & last = p.layers.back();
         kunlun::m1_sum_res_rms_mul_q8_submit(c->m1, id, p.final_add_t->data, nullptr,
             partial_buf, nullptr, last_res_in, last.ffn_norm_w->data, last.ffn_eps, false);
+        mark_kv();
         kunlun::m1_wait_device(id);
     } else if (!p.post_norm_get_rows) {
         kunlun::m1_submit_1pd_final_lmhead(
             c->m1, id,
             nullptr, nullptr,
-            partial_buf, last_res_in, p.final_norm_w->data, p.final_eps,
+            partial_buf, last_res_in, kunlun::m1_cache_norm_w(c->m1, id, 64, p.final_norm_w->data), p.final_eps,
             p.logits_t->data, *p.w_out);
+        mark_kv();
         kunlun::m1_wait_device(id);
     } else {
         // Rare case with post-norm GET_ROWS
         kunlun::m1_sum_res_rms_mul_q8_submit(
             c->m1, id, p.final_add_t->data, p.final_norm_t->data,
             partial_buf, nullptr, last_res_in, p.final_norm_w->data, p.final_eps, false, 0);
+        mark_kv();
         kunlun::m1_wait_device(id);
         get_rows_compute(c, p.post_norm_get_rows);
         kunlun::q6_k_matmul(c->q6[id], id, p.logits_t->data, *p.w_out, p.post_norm_get_rows->data, 1);
-    }
-    const int64_t kv_row = pos_host;
-    for (const auto & lp : p.layers) {
-        kunlun::kv_max_mark_rows(id, lp.k_cache_t->data, &kv_row, 1);
-        kunlun::kv_max_mark_rows(id, lp.v_cache_t->data, &kv_row, 1);
     }
     return true;
 }
