@@ -1037,7 +1037,7 @@ ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
                 for(size_t i=0;i<9;++i)if(c->pair_reasons[i])std::fprintf(stderr,"KUNLUN GateUp decline PD%d: reason=%s count=%zu\n",c->id,reasons[i],c->pair_reasons[i]);
             }
         }
-        single_m1_destroy(c); delete c; delete b;
+        single_m1_destroy(c); generic_single_m1_destroy(c); delete c; delete b;
     };
     iface.graph_compute = [](ggml_backend_t b, ggml_cgraph * graph) {
         std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
@@ -1045,8 +1045,10 @@ ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
         ggml_kunlun::ConfigScope bind(c->config);
         K200_DIAG_SCOPE(backend_diag,"xpu.graph","kunlun","",0,c->id);
         if (single_m1_try_execute(c, graph)) return GGML_STATUS_SUCCESS;
+        if (generic_single_m1_try_execute(c, graph)) return GGML_STATUS_SUCCESS;
         int pp_start_node = 0;
-        if (single_pp_try_execute(c, graph, pp_start_node)) {
+        if (single_pp_try_execute(c, graph, pp_start_node) ||
+            generic_single_pp_try_execute(c, graph, pp_start_node)) {
             if (c->config.trace && c->config.weights.pp_w8()) ++c->w8_prefill;
             if (pp_start_node >= ggml_graph_n_nodes(graph)) return GGML_STATUS_SUCCESS;
         }

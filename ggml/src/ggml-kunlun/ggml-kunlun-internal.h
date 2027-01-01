@@ -125,9 +125,13 @@ struct backend_context {
     kunlun::Q6KWorkspace q6[2];
     size_t q6_calls[2]={};
     kunlun::M1DecodeWorkspace m1;
+    kunlun::GenericM1Workspace gen_m1;
     kunlun::PPPrefillWorkspace pp;
+    kunlun::GenericPPWorkspace gen_pp;
     ggml_cgraph * m1_plan_graph = nullptr;
     struct SingleM1GraphPlan * m1_plan_ptr = nullptr;
+    ggml_cgraph * gen_m1_plan_graph = nullptr;
+    struct GenericSingleM1GraphPlan * gen_m1_plan_ptr = nullptr;
     kunlun::NativeQ4Workspace native[2];
     kunlun::CommonQ4Workspace common[2];
     size_t i8_mm[2] = {}, q4_mm[2] = {};
@@ -389,7 +393,10 @@ const ggml_tensor * single_m1_root(const ggml_tensor * t);
 bool single_m1_plain_f32(const ggml_tensor * t, int id);
 void single_m1_destroy(backend_context * c);
 bool single_m1_try_execute(backend_context * c, ggml_cgraph * graph);
+void generic_single_m1_destroy(backend_context * c);
+bool generic_single_m1_try_execute(backend_context * c, ggml_cgraph * graph);
 bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int & start_node_out);
+bool generic_single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int & start_node_out);
 bool supports_op(ggml_backend_dev_t, const ggml_tensor * t);
 
 } // namespace kunlun_backend

@@ -64,12 +64,19 @@ const char * attention_parameters(const ggml_tensor *t,kunlun::Softmax4Layout &p
 }
 const char * attention_parameters(const ggml_tensor *t,kunlun::Rope4Layout &p) {
     const auto *pos=t->src[1],*ff=t->src[2];
-    if(ff && (ff->type!=GGML_TYPE_F32 || ff->view_offs%4 || (ff->data && (uintptr_t)ff->data%4) || !ggml_is_contiguous(ff) || ff->ne[0]<t->op_params[1]/2 || ggml_nbytes(ff)>INT_MAX))return "rope frequency tensor";
+    const bool loader_probe = t->src[0] && t->src[0]->data == nullptr && t->op_params[1] == 0;
+    const int n_dims = loader_probe ? (int)t->ne[0] : t->op_params[1];
+    if(ff && (ff->type!=GGML_TYPE_F32 || ff->view_offs%4 || (ff->data && (uintptr_t)ff->data%4) || !ggml_is_contiguous(ff) || ff->ne[0]<n_dims/2 || ggml_nbytes(ff)>INT_MAX))return "rope frequency tensor";
     if(!pos || pos->type!=GGML_TYPE_I32 || pos->view_offs%4 || (pos->data && (uintptr_t)pos->data%4) || !ggml_is_contiguous(pos) || pos->ne[0]<t->ne[2] || ggml_nbytes(pos)>INT_MAX)return "rope positions";
     if(!attention_layout(t->src[0],p.x) || !attention_layout(t,p.y))return "rope tensor layout/type";
     float ext;std::memcpy(&ext,t->op_params+7,4);if(ext!=0)return "rope YaRN";
-    p.n_dims=t->op_params[1];p.mode=t->op_params[2];p.n_offs=t->op_params[15];
+    p.n_dims=n_dims;p.mode=t->op_params[2];p.n_offs=t->op_params[15];
     std::memcpy(&p.freq_base,t->op_params+5,4);std::memcpy(&p.freq_scale,t->op_params+6,4);std::memcpy(&p.attn_factor,t->op_params+8,4);
+    if (loader_probe) {
+        if (p.freq_base == 0.0f) p.freq_base = 10000.0f;
+        if (p.freq_scale == 0.0f) p.freq_scale = 1.0f;
+        if (p.attn_factor == 0.0f) p.attn_factor = 1.0f;
+    }
     return kunlun::attention_rope_reason(p);
 }
 const char * attention_copy_reason(const ggml_tensor *t,kunlun::Tensor4Layout &p) {

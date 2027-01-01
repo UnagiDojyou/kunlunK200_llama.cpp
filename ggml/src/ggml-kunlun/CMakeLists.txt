@@ -16,6 +16,8 @@ ggml_add_backend_library(ggml-kunlun
     q4-gate-up-pair.cpp
     attention.cpp
     llama7b-single-m1-decode.cpp
+    generic-single-m1-decode.cpp
+    generic-single-pp-prefill.cpp
     llama7b-single-pp-prefill.cpp
     tp-executor.cpp
     tp-q4.cpp

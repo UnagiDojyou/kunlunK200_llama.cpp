@@ -21,7 +21,7 @@ bool activation_candidate(backend_context * c, const ggml_tensor * t) {
         const auto & weight = p->common_weight[c->id];
         if (weight) {
             const auto eff = weight->effective();
-            if (eff == kunlun::Q4Layout::pp8 || eff == kunlun::Q4Layout::pp4 || eff == kunlun::Q4Layout::wave60) return false;
+            if (eff == kunlun::Q4Layout::pp8 || eff == kunlun::Q4Layout::pp4) return false;
         }
     }
     return x->type==GGML_TYPE_F32 && ggml_is_matrix(x) && ggml_is_contiguous(x) && x->data &&
