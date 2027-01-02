@@ -79,6 +79,15 @@ struct buffer_context {
     const kunlun::WeightConfig weights = current().weights;
     std::shared_ptr<struct RowGraph> row_kv{};
 };
+inline bool valid_blocked_kv(int id, const ggml_tensor * k, const ggml_tensor * v, int end) {
+    if (k->ne[1] < end || k->ne[1] > 65536 || v->ne[1] != k->ne[1]) return false;
+    for (const auto * t : {k, v}) {
+        if (t->ne[0] != 4096 || t->nb[1] != 8192 || t->ne[2] != 1 || t->ne[3] != 1 ||
+            t->type != GGML_TYPE_F16 || !ggml_is_contiguous(t)) return false;
+    }
+    return kunlun::kv_1pd_supported(id, k->data, v->data, int(k->ne[1]));
+}
+
 void row_kv_release(buffer_context * buffer, bool discard = false);
 extern ggml_backend_device devices[2];
 const char * validate_group(const ggml_backend_dev_t * devs, size_t count);

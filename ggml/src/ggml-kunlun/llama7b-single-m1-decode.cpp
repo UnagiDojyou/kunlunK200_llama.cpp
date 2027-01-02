@@ -125,7 +125,7 @@ static bool single_m1_compile(backend_context * c, ggml_cgraph * graph, SingleM1
         }
         if (parts->rows[id] != exp_n || !parts->common_weight[id]) return nullptr;
         // Validate the three FFN projections as a group below.
-        if (exp_k == 4096 && exp_n == 4096 && !kunlun::m1_v7_weight_ready(*parts->common_weight[id])) return nullptr;
+        if (exp_k == 4096 && exp_n == 4096 && !parts->common_weight[id]->v7_wave60()) return nullptr;
         return parts->common_weight[id].get();
     };
 
@@ -561,10 +561,13 @@ struct RowGraph {
 };
 
 bool v7_indices(const ggml_tensor * t, int start, int m) {
-    if (m < 1 || m > 512 || start < 0 || start > INT_MAX - m) return false;
+    if (m < 1 || m > 4096 || start < 0 || start > INT_MAX - m) return false;
     if (!t || !ggml_is_contiguous(t) || ggml_nelements(t) != m ||
         (t->type != GGML_TYPE_I32 && t->type != GGML_TYPE_I64)) return false;
-    int64_t raw[512]{};
+    int64_t scalar;
+    std::vector<int64_t> indices;
+    if (m > 1) indices.resize(m);
+    auto * raw = m == 1 ? &scalar : indices.data();
     ggml_backend_tensor_get(t, raw, 0, ggml_nbytes(t));
     for (int i = 0; i < m; ++i) {
         int32_t v;
@@ -631,6 +634,19 @@ void row_kv_release(buffer_context * buffer, bool discard) {
     buffer->row_kv.reset();
 }
 
+// Reuse scalar inputs uploaded to PD0, as in Tensor decode.
+static bool decode_scalar(const ggml_tensor * t, int64_t & value) {
+    if (!t || (t->type != GGML_TYPE_I32 && t->type != GGML_TYPE_I64) ||
+        ggml_nelements(t) != 1 || !ggml_is_contiguous(t)) return false;
+    const size_t bytes = ggml_nbytes(t);
+    auto * buffer = buffer_of(t);
+    if (buffer && buffer->type->id == 0 && (t->flags & GGML_TENSOR_FLAG_INPUT) &&
+        g_pd0_small_h2d.lookup(t->data, bytes, value)) return true;
+    value = 0;
+    ggml_backend_tensor_get(t, &value, 0, bytes);
+    return true;
+}
+
 bool row_try_execute(backend_context * c, ggml_cgraph * graph) {
     if (!current().backend.fast_m1 || !current().backend.row_graph) return false;
     std::unique_lock<std::recursive_mutex> lock(runtime_mutex);
@@ -644,20 +660,8 @@ bool row_try_execute(backend_context * c, ggml_cgraph * graph) {
     };
     int32_t pos = 0, out_row = 0;
     if (m == 1) {
-        // Reuse scalar inputs uploaded to PD0, as in Tensor decode.
-        auto scalar = [](const ggml_tensor * t, int64_t & value) {
-            if (!t || (t->type != GGML_TYPE_I32 && t->type != GGML_TYPE_I64) ||
-                ggml_nelements(t) != 1 || !ggml_is_contiguous(t)) return false;
-            const size_t bytes = ggml_nbytes(t);
-            auto * buffer = buffer_of(t);
-            if (buffer && buffer->type->id == 0 && (t->flags & GGML_TENSOR_FLAG_INPUT) &&
-                g_pd0_small_h2d.lookup(t->data, bytes, value)) return true;
-            value = 0;
-            ggml_backend_tensor_get(t, &value, 0, bytes);
-            return true;
-        };
         int64_t p0, k, v;
-        if (!scalar(first.pos_t, p0) || !scalar(first.kv_slot_t, k) || !scalar(first.v_slot_t, v) ||
+        if (!decode_scalar(first.pos_t, p0) || !decode_scalar(first.kv_slot_t, k) || !decode_scalar(first.v_slot_t, v) ||
             p0 < 0 || p0 >= 1024 || k != p0 || v != p0) return fail("positions");
         pos = (int32_t)p0;
     } else if (!v7_indices(first.pos_t, pos, m) || !v7_indices(first.kv_slot_t, pos, m) ||
@@ -799,23 +803,17 @@ bool single_m1_try_execute(backend_context * c, ggml_cgraph * graph) {
     const auto & p = (*c->m1_plan_ptr);
     if (!p.valid) return false;
 
-    // Read current pos (I32) and kv_slot (I64 or I32) ONCE from device (12 bytes total!)
-    int32_t pos_host = -1;
-    int64_t kv_slot_host = -1;
-    ggml_backend_tensor_get(p.layers[0].pos_t, &pos_host, 0, sizeof(pos_host));
-    if (p.layers[0].kv_slot_t->type == GGML_TYPE_I64) {
-        ggml_backend_tensor_get(p.layers[0].kv_slot_t, &kv_slot_host, 0, sizeof(kv_slot_host));
-    } else if (p.layers[0].kv_slot_t->type == GGML_TYPE_I32) {
-        int32_t s32 = -1;
-        ggml_backend_tensor_get(p.layers[0].kv_slot_t, &s32, 0, sizeof(s32));
-        kv_slot_host = s32;
-    } else {
-        return false;
+    const auto & first = p.layers.front();
+    int64_t pos, k, v;
+    if (!decode_scalar(first.pos_t, pos) || !decode_scalar(first.kv_slot_t, k) ||
+        !decode_scalar(first.v_slot_t, v) || pos < 0 || pos >= 4096 ||
+        k != pos || v != pos || pos >= first.fa_k_t->ne[1]) return false;
+    const int pos_host = int(pos);
+    for (const auto & lp : p.layers) {
+        if (lp.pos_t != first.pos_t || lp.kv_slot_t != first.kv_slot_t || lp.v_slot_t != first.v_slot_t ||
+            !valid_blocked_kv(c->id, lp.k_cache_t, lp.v_cache_t, pos_host + 1)) return false;
     }
-    if (pos_host < 0 || pos_host >= 4096 || kv_slot_host != (int64_t)pos_host) return false;
-    if (pos_host + 1 > p.layers[0].fa_k_t->ne[1]) return false;
-    if (current().backend.layer_graph && (!v7_layer_inputs(p, pos_host, 1) ||
-        !v7_indices(p.layers[0].v_slot_t, pos_host, 1))) return false;
+    if (current().backend.layer_graph && !v7_layer_inputs(p, pos_host, 1)) return false;
 
     const int id = c->id;
     // 1. Token embedding GET_ROWS asynchronously on XPU (zero mid-token xpu_wait/status_D2H!)

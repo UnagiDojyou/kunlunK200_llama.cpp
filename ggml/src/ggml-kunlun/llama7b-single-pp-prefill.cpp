@@ -94,7 +94,7 @@ static bool single_pp_compile(backend_context * c, ggml_cgraph * graph, SinglePP
     } else {
         return fail("expected embedding or layer input", pos);
     }
-    if (!single_m1_plain_f32(embd, id) || embd->ne[0] != 4096 || embd->ne[1] < 16 ||
+    if (!single_m1_plain_f32(embd, id) || embd->ne[0] != 4096 || embd->ne[1] < 16 || embd->ne[1] > 4096 ||
         embd->ne[2] != 1 || embd->ne[3] != 1) return fail("layer input layout", pos);
     out.embd_t = embd;
     const int M = out.M = (int)embd->ne[1];
@@ -371,13 +371,16 @@ bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int & start
         }
     }
     const int pos0 = pos_h[0];
-    if (pos0 < 0 || pos0 > INT_MAX - M) return false;
+    if (pos0 < 0 || pos0 > 4096 - M) return false;
+    for (const auto & lp : plan.layers) {
+        if (lp.pos_t != L0.pos_t || lp.kv_slot_t != L0.kv_slot_t || lp.v_slot_t != L0.v_slot_t ||
+            !valid_blocked_kv(id, lp.k_cache_t, lp.v_cache_t, pos0 + M)) return false;
+    }
+    if (L0.v_slot_t != L0.kv_slot_t && !v7_indices(L0.v_slot_t, pos0, M)) return false;
     if (current().backend.layer_graph) {
-        if (!v7_causal_mask(L0.mask_t, pos0, M) || !v7_indices(L0.v_slot_t, pos0, M)) return false;
+        if (!v7_causal_mask(L0.mask_t, pos0, M)) return false;
         for (const auto & lp : plan.layers) {
-            if (lp.pos_t != L0.pos_t || lp.kv_slot_t != L0.kv_slot_t || lp.v_slot_t != L0.v_slot_t ||
-                lp.mask_t != L0.mask_t || lp.k_cache_t->ne[1] < pos0 + M || lp.v_cache_t->ne[1] < pos0 + M ||
-                lp.scale != L0.scale || lp.freq_base != L0.freq_base || lp.freq_scale != L0.freq_scale) return false;
+            if (lp.mask_t != L0.mask_t || lp.scale != L0.scale || lp.freq_base != L0.freq_base || lp.freq_scale != L0.freq_scale) return false;
         }
     }
     for (int r = 0; r < M; ++r) {
@@ -434,11 +437,6 @@ bool single_pp_try_execute(backend_context * c, ggml_cgraph * graph, int & start
     run.last_res_out    = plan.final_add_t  ? plan.final_add_t->data  : nullptr;
 
     kunlun::pp_prefill_execute(c->pp, run);
-
-    for (const auto & lp : plan.layers) {
-        kunlun::kv_max_invalidate(id, lp.k_cache_t->data, ggml_nbytes(lp.k_cache_t));
-        kunlun::kv_max_invalidate(id, lp.v_cache_t->data, ggml_nbytes(lp.v_cache_t));
-    }
 
     start_node_out = plan.start_after_node;
     if (plan.layers.back().attn_only && layer_pp_tail(c, graph, plan.layers.back().wo_out_t, plan.final_add_t)) {

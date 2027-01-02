@@ -351,12 +351,13 @@ void transfer(ggml_backend_buffer_t buf, const ggml_tensor * t, void * data, siz
     if (!ctx->type->split) {
         select(ctx->type->id);
         void * addr = (char *)t->data + off;
+        if (!ctx->kv_maxima.empty() && kunlun::kv_1pd_transfer(ctx->type->id, addr, data, size, put)) return;
         if (ctx->type->id == 0 && put) {
+            g_pd0_small_h2d.invalidate_range(addr, size);
             if (off == 0 && (size == 4 || size == 8)) {
                 g_pd0_small_h2d.record(addr, data, size);
                 g_pd0_pp_snoop.invalidate_range(addr, size);
             } else {
-                g_pd0_small_h2d.invalidate_range(addr, size);
                 if (off == 0) g_pd0_pp_snoop.record(addr, data, size);
                 else g_pd0_pp_snoop.invalidate_range(addr, size);
             }
@@ -886,7 +887,7 @@ bool get_rows_supported(const ggml_tensor *t) {
         if(!is_ours(w->buffer->buft))return false;
         if(((type_context*)w->buffer->buft->context)->split)return false;
     }
-    return ids->type==GGML_TYPE_I32 && ggml_is_contiguous(ids) && ids->ne[0]>=1 && ids->ne[0]<=512 && ids->ne[1]==1 && ids->ne[2]==1 && ids->ne[3]==1 &&
+    return ids->type==GGML_TYPE_I32 && ggml_is_contiguous(ids) && ids->ne[0]>=1 && ids->ne[0]<=4096 && ids->ne[1]==1 && ids->ne[2]==1 && ids->ne[3]==1 &&
         t->type==GGML_TYPE_F32 && ggml_is_contiguous(t) && t->ne[0]==w->ne[0] && t->ne[1]==ids->ne[0] && t->ne[2]==1 && t->ne[3]==1;
 }
 void get_rows_compute(backend_context *ctx,ggml_tensor *t) {
@@ -894,8 +895,16 @@ void get_rows_compute(backend_context *ctx,ggml_tensor *t) {
     const auto *w=t->src[0],*ids=t->src[1];auto *p=(tensor_parts*)w->extra;auto *wb=buffer_of(w);
     GGML_ASSERT(get_rows_supported(t) && wb && !wb->type->split && wb->type->id==ctx->id && p && p->common && p->common_weight[ctx->id]);
     auto &weight=*p->common_weight[ctx->id];int rows=ids->ne[0];
-    if(!kunlun::common_q4_get_rows(ctx->embedding,ctx->id,t->data,ggml_nbytes(t),weight,(const int32_t*)ids->data,ggml_nbytes(ids),rows))
-        GGML_ABORT("GET_ROWS %s: invalid token IDs or pointer contract on PD%d",t->name,ctx->id);
+    // Keep long prompts on device while respecting the gather kernel limit.
+    for (int start = 0; start < rows; start += 512) {
+        const int count = std::min(512, rows - start);
+        auto * out = (float *)t->data + size_t(start) * w->ne[0];
+        auto * indices = (const int32_t *)ids->data + start;
+        if (!kunlun::common_q4_get_rows(ctx->embedding, ctx->id, out, size_t(count) * w->ne[0] * sizeof(float),
+                                       weight, indices, count * sizeof(int32_t), count)) {
+            GGML_ABORT("GET_ROWS %s: invalid token IDs or pointer contract on PD%d", t->name, ctx->id);
+        }
+    }
     ++ctx->embedding_calls;ctx->embedding_tokens+=rows;
     if(!ctx->embedding_rows[rows]++) {
         auto s=weight.statistics();if (kunlun::device_config().trace) std::fprintf(stderr,"KUNLUN GET_ROWS PD%d: K=%lld N=%lld M=%d common_ABI=1 weight=%p uploads=%zu upload_bytes=%zu pack_ms=%.3f upload_ms=%.3f\n",ctx->id,(long long)w->ne[0],(long long)w->ne[1],rows,weight.data(),s.uploads,s.upload_bytes,s.pack_ms,s.upload_ms);
@@ -1078,6 +1087,16 @@ ggml_backend_t init_backend(ggml_backend_dev_t dev, const char *) {
             if (c->config.trace && c->config.weights.pp_w8()) ++c->w8_prefill;
             if (pp_start_node >= ggml_graph_n_nodes(graph)) return GGML_STATUS_SUCCESS;
         }
+        // Only the unconsumed graph needs ordinary row-major storage.
+        auto flatten = [](const ggml_tensor * t) {
+            auto * owner = buffer_of(t);
+            if (owner && !owner->kv_maxima.empty()) kunlun::kv_1pd_flatten(owner->type->id, t->data);
+        };
+        for (int i = pp_start_node; i < ggml_graph_n_nodes(graph); ++i) {
+            auto * t = ggml_graph_node(graph, i);
+            flatten(t);
+            for (auto * src : t->src) if (src) flatten(src);
+        }
         ActivationGraphScope activation_scope(c,graph);
         GateUpGraphScope pair_scope(c,graph);
         for (int i = pp_start_node; i < ggml_graph_n_nodes(graph); ++i) {
@@ -1213,7 +1232,12 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
             if (c->type->split) {
                 for (auto & p : c->tensors) for (int d=0;d<2;++d) { p->q6_weight[d].reset();p->pending[d].reset();p->common_weight[d].reset();release(d,p->ptr[d],p->physical[d]); }
                 munmap(c->base,std::max<size_t>(c->size,1));
-            } else { row_kv_release(c, true); c->tensors.clear(); release(c->type->id,c->base,c->size); }
+            } else {
+                if (c->type->id == 0) g_pd0_small_h2d.invalidate_range(c->base, c->size);
+                row_kv_release(c, true);
+                c->tensors.clear();
+                release(c->type->id, c->base, c->size);
+            }
             delete c;
         };
         buffer_iface.set_tensor = [](ggml_backend_buffer_t b, ggml_tensor * t, const void * p, size_t o, size_t s) { transfer(b,t,const_cast<void *>(p),o,s,true); };
@@ -1255,6 +1279,9 @@ ggml_backend_reg_t ggml_backend_kunlun_reg(void) {
             std::lock_guard<std::recursive_mutex> lock(runtime_mutex);
             row_kv_release(s);
             row_kv_release(d);
+            if (d->type->id == 0) g_pd0_small_h2d.invalidate_range(dst->data, ggml_nbytes(dst));
+            if (!s->kv_maxima.empty()) kunlun::kv_1pd_flatten(s->type->id, src->data);
+            if (!d->kv_maxima.empty()) kunlun::kv_1pd_flatten(d->type->id, dst->data);
             if(s->type->id == d->type->id) { select(d->type->id); check(kunlun::copy(dst->data,src->data,ggml_nbytes(src),kunlun::device_to_device)); check(kunlun::wait()); }
             else peer(d->type->id,dst->data,s->type->id,src->data,ggml_nbytes(src));
             return true;
